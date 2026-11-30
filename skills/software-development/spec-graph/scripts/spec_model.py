@@ -671,6 +671,7 @@ def validate(spec: dict, root: Path | None = None, check_refs: bool = True) -> R
     # -- behaviours ---------------------------------------------------------
     seen_beh: set[str] = set()
     seen_sc: set[str] = set()
+    declared_beh_ids = {str(b.get("id")) for b in behaviours if isinstance(b, dict) and b.get("id")}
     attached: dict[str, list[str]] = {tid: [] for tid in transitions}
     for idx, beh in enumerate(behaviours):
         where = f"behaviours[{idx}]"
@@ -748,6 +749,10 @@ def validate(spec: dict, root: Path | None = None, check_refs: bool = True) -> R
             else:
                 report.add_error(f"{bid} links to unknown transition or step {tid!r}", where)
 
+        for dep in _as_list(beh.get("after")):
+            if str(dep) not in declared_beh_ids:
+                report.add_error(f"{bid} waits on unknown behaviour {dep!r} (`after`)", where)
+
         for ref in _as_list(beh.get("refs")):
             if not isinstance(ref, dict):
                 report.add_error(f"{bid} has a malformed ref (expected a mapping)", where)
@@ -756,6 +761,25 @@ def validate(spec: dict, root: Path | None = None, check_refs: bool = True) -> R
                 exists, why = _ref_exists(root, ref)
                 if not exists:
                     report.add_error(f"{bid}: {why}", where)
+
+    # `after` sequences the implementation plan; a cycle would leave every step
+    # in it permanently blocked.
+    after_map = {
+        str(b["id"]): [str(d) for d in _as_list(b.get("after"))]
+        for b in behaviours if isinstance(b, dict) and b.get("id")
+    }
+    for start in after_map:
+        seen: set[str] = set()
+        stack = list(after_map[start])
+        while stack:
+            node = stack.pop()
+            if node == start:
+                report.add_error(f"`after` forms a cycle through {start}", f"behaviours.{start}")
+                break
+            if node in seen:
+                continue
+            seen.add(node)
+            stack.extend(after_map.get(node, []))
 
     for tid, bids in attached.items():
         if not bids:
