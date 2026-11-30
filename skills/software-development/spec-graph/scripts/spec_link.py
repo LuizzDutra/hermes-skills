@@ -10,8 +10,9 @@ behaviour's `tests:` list, and this command keeps it honest:
     python spec_link.py spec.yaml --apply --yes  # write them (leaves a .bak)
 
 Collection uses `repo.commands.collect` when present, otherwise the test
-command's interpreter with `-m pytest --collect-only -q`. Override with
-`--collect "<command>"`.
+command's own executable — `pytest --collect-only -q` when that is already the
+pytest binary, `python -m pytest --collect-only -q` when it is an interpreter.
+Override with `--collect "<command>"`.
 
 Suggestions are weighted token overlap between the behaviour's title/rule and
 the test's function name. They are suggestions: `--apply` merges them with the
@@ -107,7 +108,11 @@ def collect(args, spec) -> tuple[str, list[str]]:
         test_cmd = str(commands.get("test") or "")
         exe = test_cmd.strip().split()[0] if test_cmd.strip() else "python"
         if "pytest" in test_cmd or not test_cmd:
-            cmd = f"{exe} -m pytest --collect-only -q"
+            # `.venv/bin/pytest` is already pytest; `python -m pytest` is the
+            # interpreter form. Appending `-m pytest` to the binary itself
+            # collects nothing.
+            flag = "--collect-only -q" if Path(exe).name.startswith("pytest") else "-m pytest --collect-only -q"
+            cmd = f"{exe} {flag}"
         else:
             raise SpecError(
                 "cannot infer how to collect tests: set repo.commands.collect or pass --collect",

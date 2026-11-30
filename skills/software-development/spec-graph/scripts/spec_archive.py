@@ -197,7 +197,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(problem, file=sys.stderr)
                 return 1
             meta = json.loads((entry / "meta.json").read_text(encoding="utf-8"))
-            print(f"✓ {entry.relative_to(spec_path.parent.parent)}  v{meta['version']}  [{meta['status']}]  "
+            try:
+                label = entry.relative_to(Path.cwd())
+            except ValueError:
+                label = entry
+            print(f"✓ {label}  v{meta['version']}  [{meta['status']}]  "
                   f"{meta['behaviours']} behaviours, {meta['implemented']} implemented")
             if args.note:
                 print(f"  note: {args.note}")

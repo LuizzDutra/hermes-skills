@@ -1,14 +1,14 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 1.8.0
+version: 2.0.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [spec, behaviour, bdd, graph, requirements, tdd, yaml]
-    related_skills: [test-driven-development, spike, requesting-code-review, systematic-debugging]
+    related_skills: [test-driven-development, spike, requesting-code-review, systematic-debugging, subagent-driven-development]
 ---
 
 # spec-graph
@@ -25,22 +25,31 @@ propose ──▶ render ──▶ human review ──▶ implement (TDD, one be
 
 ## Quick start
 
-Set `SKILL` to the `skill_dir` that `skill_view(name='spec-graph')` returns, then:
+Set `SKILL` to the `skill_dir` that `skill_view(name='spec-graph')` returns. `specg` is the entry point: it discovers the one spec under `.specs/`, so the common case needs no path argument.
 
 ```
-cp $SKILL/templates/spec.spec.yaml .specs/<capability>/spec.yaml   # or refactor.plan.yaml, delta.spec.yaml, demo.spec.yaml
-python $SKILL/scripts/spec_lint.py .specs/<capability>/spec.yaml   # fix errors, read warnings
-python $SKILL/scripts/spec_render.py .specs/<capability>/spec.yaml # writes graph.html next to the spec
+python $SKILL/scripts/specg.py new order-lifecycle   # scaffold .specs/<capability>/spec.yaml
+python $SKILL/scripts/specg.py lint                  # schema, ids, wiring, refs, git state
+python $SKILL/scripts/specg.py render                # writes graph.html and prints the ::preview line
 ```
 
-Put this alone on its own line in your reply: `::preview{file="<abs path>/.specs/<capability>/graph.html"}` — then stop for approval.
+Then stop for approval. After it, the implementation loop and the record:
+
+```
+python $SKILL/scripts/specg.py plan                  # one ordered step per behaviour
+python $SKILL/scripts/specg.py next --brief           # the brief each subagent gets
+python $SKILL/scripts/specg.py done S-1               # refused unless a linked test passed
+python $SKILL/scripts/specg.py verify                 # tests → per-behaviour pass/fail
+python $SKILL/scripts/specg.py archive --note "as built"
+```
+
+Put the `::preview{file="<abs path>/.specs/<capability>/graph.html"}` line alone in your reply — `specg render` prints it.
 
 ## When to use
 
 - A new feature with observable behaviour, or a **behaviour change** to shipped code (delta spec).
 - Anything with states, guards or an order of operations.
 - Adopting the skill in a repo that already has tests: bootstrap the links with `spec_link.py` (`references/workflows.md`).
-- The repo runs **OpenSpec** (an `openspec/` tree) and a change needs a graph, refs or test links: bridge the change JSON to a delta spec instead of rewriting the markdown (`references/openspec-integration.md`).
 - A **refactor** with a checkable structural target and more than a couple of steps (`kind: refactor`).
 - The user says "spec this", "what should it do first", "show me the behaviour", "implement this spec".
 - The user asks for a **demo or mock graph** that exercises every status bucket: start from `templates/demo.spec.yaml` and back it with a real test run, never with hand-painted colours.
@@ -65,7 +74,7 @@ One row per mode; the exact wording, the ASSUMPTIONS/OPEN QUESTIONS blocks and t
 | **propose** | discover the repo, state assumptions, write `spec.yaml` as `proposed`, lint, render, preview | stop. Approval comes in a later message |
 | **ingest** | normalise a spec the user handed over without changing intent; label every inference | stop. An ingested spec is not an approved spec |
 | **amend** | delta spec for shipped behaviour: only the affected subgraph, own HTML, `--diff` for rings | stop. Fold into the main spec only after it ships |
-| **implement** | one behaviour per red-green cycle: skeleton → real test → link → minimal code | the suite green, per behaviour |
+| **implement** | one behaviour per red-green cycle: skeleton → real test → link → minimal code, step by step with `specg plan` / `next` / `done` | the suite green, per behaviour |
 | **verify** | run the repo's tests, map JUnit onto behaviours, re-render | no `fail`, no `missing` |
 | **refactor** | plan with a checkable goal, invariants, checks, ordered steps (`kind: refactor`) | every check green, no step `done` while its check is red |
 
@@ -101,7 +110,18 @@ work.
   spec.yaml      # commit this — source of truth and review artifact
   graph.html     # generated: interactive review surface (do not commit)
   results.json   # generated: test evidence (do not commit)
+  plan.json      # generated: implementation steps and their status (do not commit)
   checks.json    # generated: refactor checks (do not commit)
+  history/       # commit this — dated copies of every archived version
+```
+
+The ignore rules that follow from it:
+
+```
+.specs/**/graph.html
+.specs/**/results.json
+.specs/**/plan.json
+.specs/**/checks.json
 ```
 
 A plan document the user asked for (e.g. `plano.md`) lives next to the spec: ordered steps, each
@@ -118,19 +138,33 @@ later step, not an error to fix now. And a
 finding from verifying a step goes into the plan's risk section with enough context for the step
 that will act on it — never fixed silently out of scope, never left only in chat.
 
-**Commit `spec.yaml`, and nothing else.** It is the decision a reviewer needs; everything next to it is rebuilt by the scripts, so the three generated files go in `.gitignore`.
+**Commit `spec.yaml` and `history/`, and nothing else.** The YAML is the decision a reviewer needs
+and the snapshots are the record of how it got there; everything else next to them is rebuilt by the
+scripts, so `graph.html`, `results.json`, `plan.json` and `checks.json` go in `.gitignore`.
 
 **Respect the ignore.** `spec_lint.py` prints a `git` line saying whether the spec is tracked, untracked, or ignored. If it is ignored — by `.gitignore` or `.git/info/exclude` — the file is deliberately local: report that and stop. Never `git add -f` a spec, and never edit `.gitignore` or `.git/info/exclude` to make your spec show up.
 
-## Scripts (stdlib only, Python 3.9+)
+## Commands (stdlib only, Python 3.9+)
+
+`specg.py` is the surface. `[spec]` is optional when exactly one spec lives under `.specs/`, which is
+the normal case; anything after the command is forwarded to the underlying script, flags included.
 
 | command | does |
 |---|---|
-| `python $SKILL/scripts/spec_lint.py <spec>` | schema, ids, machine wiring, file/symbol refs, git state |
-| `python $SKILL/scripts/spec_render.py <spec>` | writes `graph.html`; with `--results` and `--diff` it paints pass/fail and change rings |
-| `python $SKILL/scripts/spec_verify.py <spec> --render` | runs `repo.commands.test`, parses JUnit, marks the graph |
+| `specg new <capability> [--tier …]` | scaffold from `templates/spec.spec.yaml`; `micro`/`standard` drop the lifecycle block |
+| `specg status [spec]` | one screen: lint, behaviours by status, plan progress, last evidence, last snapshot |
+| `specg lint [spec]` | schema, ids, machine wiring, `after` wiring, file/symbol refs, git state |
+| `specg render [spec]` | writes `graph.html` and prints the `::preview` line; a red lint still renders, with the banner |
+| `specg verify [spec]` | runs `repo.commands.test`, parses JUnit, marks the graph |
+| `specg link [--check\|--apply --yes]` | suggest, apply and check the `tests:` links |
+| `specg test --only BEH-003` | failing skeleton for one behaviour |
+| `specg checks [spec]` | run a `kind: refactor` plan's checks |
+| `specg plan / next / brief / start / done / block` | the implementation loop, below |
+| `specg archive / list / show / restore / diff` | the dated history, below |
 
-The other four are one `--help` away: `spec_link.py` (suggest, apply and check the `tests:` links), `spec_checks.py` (run a plan's checks, `--render` to refresh), `spec_tests.py` (a failing skeleton for one behaviour), `spec_model.py` (the library the rest import).
+The scripts behind it stay callable on their own — `spec_lint.py`, `spec_render.py`, `spec_verify.py`,
+`spec_link.py`, `spec_checks.py`, `spec_tests.py`, `spec_plan.py`, `spec_archive.py` — and
+`spec_model.py` is the library the rest import.
 
 Exit codes, because "it printed something" is not a result:
 
@@ -141,6 +175,49 @@ Exit codes, because "it printed something" is not a result:
 | `spec_verify.py` | every declared behaviour passed | a behaviour failed or is missing | no JUnit report: a setup error, never a green run |
 | `spec_checks.py` | every step's check satisfied | at least one check failed | — |
 | `spec_link.py --check` | every declared test id resolves | a declared id is stale | collection failed |
+| `spec_plan.py next` | a step is runnable | nothing runnable, or `plan.json` is from an older version | usage, unknown step |
+| `spec_plan.py done` | evidence present: behaviour `implemented`, linked test passing | refused — the step is not done, whatever a child reported | usage, unknown step |
+| `spec_archive.py archive` | snapshot written | lint refused it (use `--force` to keep it anyway) | usage, missing spec |
+| `spec_archive.py diff` | the two versions match | they differ | no snapshot to compare against |
+
+### Implementing in steps
+
+`specg plan` writes `plan.json`: one step per behaviour, in spec order, plus the dependency each step
+inherits from a behaviour's `after:`. `specg next --brief` prints the steps whose dependencies are
+`done`, each as a self-contained brief (rule, scenarios, refs, commands, rules) — that block is what
+a delegated child receives. Dispatch a whole wave at once when the steps are independent; serialise
+when they are not.
+
+1. `specg plan` — refuses a spec that is not `approved` unless `--force`: planning implementation
+   before approval is self-approval.
+2. `specg next --brief` → hand each brief to a child (or do it yourself), one behaviour at a time.
+3. `specg start S-2` before the work, `specg done S-2` after it. `done` is refused unless the
+   behaviour is `implemented`, has a linked test and `results.json` says `pass`; a child's report is
+   not evidence. `--force --why "…"` records the exception instead of pretending.
+4. `specg verify` runs the suite and repaints; closing steps keeps `plan.json` honest.
+5. `specg block S-2 --note "why"` when a step stops — the note lands in the plan, not only in chat.
+
+A child flips only its own behaviours and never the spec's `version` or `status`; every brief says
+so. When the spec's version moves, `plan.json` is stale, and `next` / `start` / `done` refuse until
+`specg plan` rebuilds it — a step id that no longer matches its behaviour is worse than no plan.
+
+### History
+
+`specg archive --note "as built"` copies `spec.yaml` to `history/<YYYY-MM-DD>-v<N>/spec.yaml` with a
+`meta.json` (version, status, counts, note, sha256). The directory name carries the date and version,
+so the folders sort chronologically; a second snapshot of the same version that day gets `-2`. Lint
+must pass first — a version worth keeping is a version that lints (`--force` keeps a red one anyway).
+
+- `specg list` — every snapshot, oldest first, with its note.
+- `specg show <id> [--meta]` — one snapshot.
+- `specg restore <id>` — snapshot the current file first, then write this one back; nothing is lost.
+- `specg diff [from] [to]` — semantic: version, status, behaviours added or removed, and the fields
+  that changed inside a behaviour. `--text` for the raw unified diff. Exits 1 when they differ, so
+  it doubles as a check.
+
+Snapshot at the milestones worth re-reading later: as built (verify green), before an amendment that
+changes approved behaviour, and before a restore. `history/` is committed — it is the record, not a
+generated artifact.
 
 **Working on the scripts.** They are stdlib-only on purpose (no PyYAML, no pytest import): exercise them with a bare interpreter — `python spec_lint.py --help` — not only with the repo's venv, or an accidental third-party import goes unnoticed. Never call `subprocess` directly to run a repo command: use `run_command()` from `spec_model.py`, which repairs the executable token on Windows (cmd.exe reads `.venv/Scripts/python.exe` as switches) and decodes child output as bytes. Read `references/renderer.md` before touching `graph.html`.
 
@@ -150,7 +227,7 @@ Exit codes, because "it printed something" is not a result:
 
 - **Every `rule` contains `SHALL`; a scenario has exactly one `when`; every `then` is observable from outside** (output, stored state, a message, a status — not "calls X"). A sentence that needs "and" for two triggers is two behaviours.
 - **Refs must exist and must have been opened in this session.** `spec_lint.py` checks path and symbol; cite `Class.method` or a test name, and prefer symbol over line number.
-- **Only `spec.yaml` is committed.** Never stage `graph.html`, `results.json` or `checks.json`; never `git add -f` a spec that git ignores.
+- **Only `spec.yaml` and `history/` are committed.** Never stage `graph.html`, `results.json`, `plan.json` or `checks.json`; never `git add -f` a spec that git ignores.
 - **Never approve your own spec.** Draft → the human approves. No exceptions, including "the user seems busy".
 - **≤15 behaviours per spec.** More means two capabilities — split them.
 - **The graph is generated only from the YAML that linted.** An invalid spec still renders, with a red banner, so review can continue — that render is never evidence.
@@ -158,6 +235,7 @@ Exit codes, because "it printed something" is not a result:
 - **A render is verified by measurement, not by vision** — and only when you changed the renderer (see the review surface).
 - **A refactor plan states a checkable goal.** If no command can tell you whether the refactor finished, it is a task list, not a plan.
 - **Link tests in the spec, not in their names.** The default `link_style: explicit` keeps `BEH-NNN` out of the repo; `spec_link.py --check` catches a renamed or deleted test.
+- **A step is done when its evidence is, not when a child says so.** `specg done` reads the behaviour status and `results.json`; `--force --why` records an exception, it does not create evidence.
 - **No new dependency in the repo for this** (no Cucumber, no pydantic). The scripts are stdlib-only by design.
 
 ## Review surface
@@ -209,14 +287,15 @@ The HTML is self-contained (no CDN) and adapts to the frame.
 - [ ] `spec_link.py --check` passes: every linked test id still exists
 - [ ] `spec_verify.py` run after implementation; no `fail`, no `missing`
 - [ ] refactor plans: `spec_checks.py` run, no step `done` with a red check, unmapped tests triaged
-- [ ] spec committed with the code; delta folded in when shipped
+- [ ] steps closed with `specg done` after a passing run — never on a child's report alone
+- [ ] `specg archive` snapshot taken when the version became the record (as built, before a substantive amendment)
+- [ ] spec committed with the code, `history/` alongside it; delta folded in when shipped
 
 ## Files
 
 - `references/format.md` — the schema: fields, ids, EARS patterns, refs, linking, status lifecycle
 - `references/workflows.md` — the exact wording of each mode, review etiquette, autonomous mode
 - `references/refactor-playbook.md` — what running a plan costs: checks, consolidation, delegation, moves
-- `references/openspec-integration.md` — bridging an OpenSpec change or as-built spec to YAML and back (`scripts/openspec_bridge.py`)
 - `references/renderer.md` — invariants for maintaining the HTML review surface
 - `templates/spec.spec.yaml`, `templates/refactor.plan.yaml`, `templates/delta.spec.yaml`, `templates/demo.spec.yaml`
-- `scripts/` — lint, render, verify, link, checks, test skeletons (stdlib only)
+- `scripts/` — specg (the surface), lint, render, verify, link, checks, plan, archive, test skeletons (stdlib only)

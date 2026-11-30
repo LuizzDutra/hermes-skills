@@ -39,6 +39,7 @@ behaviours:
     rule: "WHEN a queued job is started THE SYSTEM SHALL record started_at and move the job to running."
     status: approved                # draft | proposed | approved | implemented
     transition: T-1                 # optional link into the machine/flow
+    after: [BEH-000]                # optional: this behaviour implements after that one
     scenarios:
       - id: SC-001                  # SC-NNN, unique in the file
         given:                      # string or list; optional
@@ -54,7 +55,12 @@ behaviours:
       - tests/test_worker.py::test_start_moves_job_to_running
 ```
 
-Enforced by `spec_lint.py`: id patterns `BEH-NNN` and `SC-NNN` with no duplicates; `rule` contains `SHALL`; `when` is a string (a list is rejected — one `When` per scenario); `then` is non-empty, and a `then` that says "calls X" gets a warning; `status: implemented` without `tests` gets a warning; `transition` must name a real `T-N` or `S-N`, and an uncovered transition or step gets a warning.
+Enforced by `spec_lint.py`: id patterns `BEH-NNN` and `SC-NNN` with no duplicates; `rule` contains `SHALL`; `when` is a string (a list is rejected — one `When` per scenario); `then` is non-empty, and a `then` that says "calls X" gets a warning; `status: implemented` without `tests` gets a warning; `transition` must name a real `T-N` or `S-N`, and an uncovered transition or step gets a warning; `after` must name a behaviour in the same file and must not form a cycle.
+
+`after` is the only ordering information the spec carries: `specg plan` turns it into the step
+dependencies in `plan.json` and leaves the rest of the steps independent, so they can run in
+parallel. Write it only where the order is real — a behavior that needs another one to exist first,
+not merely one that was written later.
 
 ## Machine
 
@@ -193,6 +199,51 @@ Only a human moves a spec to `approved`. `spec_verify.py` never edits the file: 
 A spec can be born `proposed` while describing behaviour that already ships — a flow of the current request path plus a new feature, for instance. Mark the shipped behaviours `implemented` with their linked tests (teal until a run is recorded) and only the genuinely new ones `proposed`; the spec-level status stays `proposed` until the human approves.
 
 The graph paints four buckets, not six: `implemented` (teal without a test run, green with one), `untested`, `proposed`, `failing`. `approved` folds into `untested` — agreed and not built is untested, and a separate bucket told the reviewer nothing — while `draft` and `divergent` keep their own colours but stay out of the legend. Palette details belong to `references/renderer.md`.
+
+## plan.json and history/
+
+Both live next to `spec.yaml`. `plan.json` is generated and gitignored; `history/` is the record and
+is committed.
+
+`plan.json` — one step per behaviour, rebuilt by `specg plan`:
+
+```json
+{
+  "spec": "order-lifecycle",
+  "version": 3,
+  "status": "approved",
+  "generated": "2026-11-30T18:03:11-03:00",
+  "steps": [
+    {"id": "S-1", "behaviour": "BEH-001", "title": "…", "depends_on": [], "status": "todo", "note": ""}
+  ]
+}
+```
+
+Step status is `todo`, `doing`, `done` or `blocked`. A step id is allocated once and kept while its
+behaviour exists, so a note written by a child stays attached; a step whose behaviour left the file
+is dropped on the next `specg plan`, with a warning. The plan carries the spec's `version`: when the
+spec moves on, `next` / `start` / `done` refuse until it is rebuilt.
+
+`history/<YYYY-MM-DD>-v<N>/` holds `spec.yaml` byte for byte plus `meta.json`:
+
+```json
+{
+  "id": "2026-11-30-v3",
+  "taken": "2026-11-30T18:03:11-03:00",
+  "version": 3,
+  "status": "approved",
+  "behaviours": 4,
+  "implemented": 4,
+  "scenarios": 6,
+  "note": "as built",
+  "sha256": "…",
+  "source": "/abs/path/.specs/order-lifecycle/spec.yaml"
+}
+```
+
+The snapshot is a copy, not a reference: `specg restore` writes it back after snapshotting the
+current file first, and `specg diff` compares two of them semantically — version, status, behaviours
+added or removed, and the fields that changed inside a behaviour.
 
 ## References
 

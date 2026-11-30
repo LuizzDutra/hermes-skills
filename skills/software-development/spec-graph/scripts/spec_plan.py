@@ -89,6 +89,9 @@ def build_steps(spec) -> tuple[list[dict], list[str]]:
         })
 
     by_id = {str(b["id"]): b for b in behaviours}
+    for sid, old in previous_by_id.items():
+        if str(old.get("behaviour")) not in by_id:
+            warnings.append(f"{sid} dropped: {old.get('behaviour')} is no longer in the spec")
     for step in steps:
         beh = by_id[step["behaviour"]]
         deps = []
@@ -104,6 +107,13 @@ def build_steps(spec) -> tuple[list[dict], list[str]]:
             deps = [str(d) for d in _as_list((previous_by_id.get(step["id"]) or {}).get("depends_on"))]
         step["depends_on"] = deps
     return steps, warnings
+
+
+def show_path(path: Path) -> str:
+    try:
+        return str(path.relative_to(Path.cwd()))
+    except ValueError:
+        return str(path)
 
 
 def save_plan(spec, steps: list[dict]) -> Path:
@@ -263,12 +273,17 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {step['id']:5} {step['behaviour']}  {step['status']:<8} deps {deps:<8} {step['title']}")
             ready = runnable({"steps": steps})
             if ready:
-                print(f"next: {', '.join(s['id'] for s in ready)}  →  python {SCRIPTS / 'specg.py'} next {args.spec}")
+                print(f"next: {', '.join(s['id'] for s in ready)}  →  specg next {show_path(spec.path)}")
             return 0
 
         plan = load_plan(spec.path)
         if not plan.get("steps"):
             return _fail(f"no plan.json next to {spec.path} — run: plan {args.spec}")
+        if plan.get("version") != spec.data.get("version"):
+            return _fail(
+                f"plan.json was built for v{plan.get('version')} and the spec is v{spec.data.get('version')}: "
+                "steps no longer match behaviours. Refresh it: specg plan"
+            )
         plan["steps"] = [{**s, "title": s.get("title") or ""} for s in plan["steps"]]
 
         if args.command == "next":

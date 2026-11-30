@@ -145,7 +145,7 @@ def status(rest: list[str]) -> int:
     for error in report.errors[:5]:
         print(f"            ✗ {error['message']}")
     if behaviours:
-        print("  behaviour " + " · ".join(f"{count} {name}" for name, count in sorted(buckets.items())))
+        print("  behaviours " + " · ".join(f"{count} {name}" for name, count in sorted(buckets.items())))
     else:
         steps = [s for s in _as_list(data.get("steps")) if isinstance(s, dict)]
         done = sum(1 for s in steps if s.get("status") == "done")

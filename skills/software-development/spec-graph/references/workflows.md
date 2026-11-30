@@ -92,7 +92,11 @@ Four rules keep a delta reviewable:
 
 ## implement
 
-Order by dependency, then one behaviour per cycle.
+Order by dependency, then one behaviour per cycle. `specg plan` materialises exactly this order into
+`plan.json` (one step per behaviour, `after:` as the edges) and `specg next --brief` prints the steps
+that are ready as self-contained briefs; `specg done <S-N>` closes one only after `verify` shows its
+behaviour passing. Delegating a step to a subagent changes nothing about the cycle — the child gets
+the brief, and the parent keeps the gate.
 
 ```
 BEH-004 pay ──▶ BEH-005 ship ──▶ BEH-007 refund
