@@ -1,7 +1,7 @@
 ---
 name: commit
 description: "Use when committing: Conventional Commits, pt-BR body."
-version: 1.3.1
+version: 1.3.2
 author: LuizzDutra (ported from the OpenCode config skill of the same name)
 license: MIT
 platforms: [linux, macos, windows]
@@ -23,6 +23,11 @@ Nothing lands until the message and the file list are agreed.
 - **Skip for:** amending someone else's unpushed commit the user is still
   editing, or repos whose history uses a different convention — match that
   style instead (step 5).
+- A merge commit is still a commit under this workflow, but the state around
+  it is different: if you are finishing a merge, resolve the conflicts first
+  with `merge-conflicts` — it covers the half-done-merge diagnosis and the
+  gate-before-and-after-commit discipline, then hand off here for the
+  message and the secret/comment checks.
 
 ## Workflow
 
