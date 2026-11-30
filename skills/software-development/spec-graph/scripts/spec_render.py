@@ -230,6 +230,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       <button class="tab" id="tab-scen" role="tab" data-tab="scenarios">Scenarios</button>
       <button class="tab" id="tab-trace" role="tab" data-tab="trace">Trace</button>
       <button class="tab" id="tab-table" role="tab" data-tab="table">Table</button>
+      <button class="tab" id="tab-plan" role="tab" data-tab="plan" style="display:none">Steps</button>
     </nav>
     <button class="btn" id="fit" title="fit graph">Fit</button>
     <div class="grow"></div>
@@ -246,6 +247,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div id="body-scen" style="display:none"></div>
     <div id="body-trace" style="display:none"></div>
     <div id="body-table" style="display:none"></div>
+    <div id="body-plan" style="display:none"></div>
   </main>
   <footer id="foot"></footer>
 </div>
@@ -355,7 +357,9 @@ TEMPLATE = r"""<!DOCTYPE html>
   // ---- tabs --------------------------------------------------------------
   const hasGraph = IS_REF || !!(DATA.machine || DATA.flow);
   const views = { graph: $("#stage"), behaviours: $("#body-beh"), scenarios: $("#body-scen"),
-                  trace: $("#body-trace"), table: $("#body-table") };
+                  trace: $("#body-trace"), table: $("#body-table"), plan: $("#body-plan") };
+  const PLAN = DATA.plan || null;
+  if (PLAN) $("#tab-plan").style.display = "";
   if (!hasGraph) $("#tab-graph").disabled = true;
   if (IS_REF) $("#tab-scen").style.display = "none";
   if (IS_REF) {
@@ -367,6 +371,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   }
   function setTab(tab) {
     if (tab === "graph" && !hasGraph) tab = "behaviours";
+    if (tab === "plan" && !PLAN) tab = "behaviours";
     state.tab = tab;
     $$(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     Object.entries(views).forEach(([k, el]) => el.style.display = k === tab ? "" : "none");
@@ -375,6 +380,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     if (tab === "scenarios") { renderScenarios(); }
     if (tab === "trace") { IS_REF ? renderChecks() : renderTrace(); }
     if (tab === "table") { IS_REF ? renderStepTable() : renderTable(); }
+    if (tab === "plan") { renderPlan(); }
     if (tab !== "graph") $("#inspector").classList.remove("open");
   }
   $$(".tab").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
@@ -1004,13 +1010,14 @@ TEMPLATE = r"""<!DOCTYPE html>
   }
 
   // ---- probe -------------------------------------------------------------
-  // window.__probe() answers, in one call, the five questions a render has to
+  // window.__probe() answers, in one call, the questions a render has to
   // answer — one field group each:
   //   fit    — does the drawn graph fit the stage at the current zoom?
   //   panel  — is #inspector open, and is it an overlay or in flow below?
   //   click  — did a selection put text in the panel (sections, chars)?
   //   node   — which nodes are not visible inside the stage rect?
   //   colour — what stroke/fill does the page paint for a node and a status chip?
+  //   plan   — is the Steps tab there, and how many steps does it draw?
   // The result is JSON-serialisable: no DOM nodes, no functions.
   function paintOf(el) {
     if (!el) return null;
@@ -1078,6 +1085,18 @@ TEMPLATE = r"""<!DOCTYPE html>
       .forEach(k => { buckets[k] = counts[k]; });
     buckets.total = DATA.behaviours.length;
 
+    // plan — the Steps tab is rendered on demand, so its card count is only
+    // meaningful after the tab was opened once; `tabVisible` is the honest
+    // answer to "is there a plan to look at".
+    const plan = PLAN ? {
+      present: true,
+      steps: PLAN.steps.length,
+      done: PLAN.done,
+      stale: !!PLAN.stale,
+      tabVisible: $("#tab-plan").style.display !== "none",
+      cards: $$("[data-plan]", $("#body-plan")).length,
+    } : { present: false };
+
     return {
       fit: {
         need, have, ok: need <= have + 1, k: vt.k,
@@ -1094,6 +1113,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       },
       graph: { nodes: m ? m.nodes.length : 0, edges: m ? m.edges.length : 0, offscreen },
       buckets,
+      plan,
       colours: { node: paintOf(nodeEl), chip: paintOf(chipEl) },
     };
   };
@@ -1374,6 +1394,85 @@ TEMPLATE = r"""<!DOCTYPE html>
       <thead><tr><th>id</th><th>step</th><th>status</th><th>after</th><th>check</th><th>files</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="6">no steps</td></tr>'}</tbody></table></div>`;
     $$("tr[data-step]", box).forEach(row => row.addEventListener("click", () => showStep(row.dataset.step)));
+  }
+
+  // ---- plan (behaviour spec): the implementation steps --------------------
+  // One card per step of plan.json, grouped by step status. A step is a pointer
+  // into a behaviour, so the card links there; a step whose behaviour left the
+  // spec stays visible as an orphan instead of disappearing from the plan.
+  const planStepById = Object.fromEntries((PLAN ? PLAN.steps : []).map(s => [s.id, s]));
+  const PLAN_ORDER = ["doing", "todo", "blocked", "done"];
+
+  function planStepMatches(s) {
+    if (!state.q) return true;
+    const beh = behById[s.behaviour];
+    return [s.id, s.behaviour, s.title, s.status, s.note, beh ? beh.title : ""]
+      .join(" ").toLowerCase().includes(state.q);
+  }
+
+  function showPlanStep(id) {
+    const s = planStepById[id];
+    if (!s) return;
+    const beh = behById[s.behaviour];
+    state.sel = id;
+    const eff = beh ? effective(beh) : "none";
+    openInspector(`
+      <h2>${esc(s.title)}</h2>
+      <div class="sub">${s.id} · <span style="color:${PAL[s.status] || PAL.todo}">${s.status}</span>
+        ${s.depends_on.length ? " · after " + s.depends_on.join(", ") : ""}</div>
+      ${s.note ? `<p class="rule">${esc(s.note)}</p>` : ""}
+      <div class="sec"><h3>Behaviour</h3>
+        ${beh ? `<div class="ref" data-beh="${beh.id}" style="cursor:pointer">
+            <span class="tdot" style="background:${PAL[eff]}"></span>
+            <span>${beh.id} · ${esc(beh.title)}</span></div>
+          <div class="tip">${esc(beh.rule)}</div>
+          <div class="tip">spec: ${esc(beh.status)}${beh.result ? " · tests: " + esc(beh.result) : " · no test run recorded"}</div>`
+          : `<div class="tip">${esc(s.behaviour)} is not in this spec any more — rebuild the plan</div>`}
+      </div>
+      <div class="acts"><button class="btn" data-hermes-send="In ${esc(DATA.source)}, run spec_plan.py brief ${s.id} and implement that step.">Ask to implement this step</button></div>
+    `, id);
+    $$("[data-beh]", insp).forEach(el => el.addEventListener("click", () => showBehaviour(el.dataset.beh)));
+  }
+
+  function renderPlan() {
+    const box = $("#body-plan");
+    if (!PLAN) { box.innerHTML = ""; return; }
+    const groups = {};
+    PLAN.steps.forEach(s => {
+      const k = PLAN_ORDER.includes(s.status) ? s.status : "or other";
+      (groups[k] = groups[k] || []).push(s);
+    });
+    const head = `<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px">
+        <span style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:${MUTED}">plan</span>
+        <span style="font-size:12px">${PLAN.done}/${PLAN.steps.length} steps done</span>
+        ${PLAN.stale ? `<span class="tip" style="color:${PAL.missing}">plan.json is v${esc(PLAN.version)} and this spec is v${esc(DATA.version)} — rebuild it with specg plan</span>` : ""}
+      </div>`;
+    const cards = PLAN_ORDER.filter(k => groups[k]).concat(Object.keys(groups).filter(k => !PLAN_ORDER.includes(k)))
+      .map(k => {
+        const colour = k === "or other" ? PAL.draft : PAL[k];
+        const rows = groups[k].map(s => {
+          const beh = behById[s.behaviour];
+          const dim = !planStepMatches(s);
+          const link = beh ? `<span class="id" data-beh="${beh.id}" style="cursor:pointer">${esc(s.behaviour)}</span>`
+                           : `<span class="id" style="color:${PAL.fail}">${esc(s.behaviour || "?")} orphan</span>`;
+          return `<div class="card ${dim ? "dim" : ""}" data-plan="${s.id}">
+            <div class="top"><span class="tdot" style="background:${colour}"></span><span class="id">${s.id}</span>${link}
+              ${s.depends_on.length ? `<span class="id">after ${s.depends_on.join(", ")}</span>` : ""}</div>
+            <h3>${esc(s.title)}</h3>
+            <div class="foot"><span>${beh ? esc(beh.status) : "orphan"}</span>
+              ${s.result ? `<span>tests ${esc(s.result)}</span>` : ""}${OPEN_CUE}</div></div>`;
+        }).join("");
+        return `<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:6px">
+          <span class="tdot" style="background:${colour}"></span>
+          <span style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:${MUTED}">${k.replace("or ", "")}</span>
+          <span style="font-size:11px;color:${MUTED}">${groups[k].length}</span></div>${rows}`;
+      }).join("");
+    box.innerHTML = head + `<div class="cards">${cards || '<div class="empty">plan.json has no steps</div>'}</div>`;
+    $$("[data-plan]", box).forEach(card => card.addEventListener("click", ev => {
+      const link = ev.target.closest("[data-beh]");
+      if (link) { showBehaviour(link.dataset.beh); return; }
+      showPlanStep(card.dataset.plan);
+    }));
   }
 
   // ---- footer ------------------------------------------------------------

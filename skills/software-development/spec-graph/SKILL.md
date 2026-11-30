@@ -247,7 +247,7 @@ The HTML is self-contained (no CDN) and adapts to the frame.
 - **Scenarios** — one row per scenario; a row opens the full `given`/`when`/`then`. Hidden on a refactor plan.
 - **Trace** — behaviours → tests → cited files, with orphans highlighted.
 - **Table** — a plain reading view for review.
-- **Plan / Steps / Checks** — for `kind: refactor`: steps as a dependency graph, each step card with its check, and the last check run.
+- **Plan / Steps / Checks** — for `kind: refactor`: steps as a dependency graph, each step card with its check, and the last check run. A behaviour spec with a `plan.json` next to it gets a **Steps** tab instead: one card per implementation step, status-coloured, linking to the behaviour it closes; a stale plan is flagged, an orphan step stays visible.
 - **Inspector** — rule, scenarios, tests with pass/fail, refs with `open` actions, an **Ask to change this behaviour** button that sends a prompt back into the chat, and `showScenario`/`showMeta` panels behind every clamped card. Anything cut off in a card must be readable here.
 
 **Colour is status, never decoration.** `implemented` is teal until `spec_verify.py` writes `results.json` and green after; `approved` paints as untested, `proposed` has its own colour, a failing linked test paints red, and a `done` step with a failing check stays red. Never read teal as done and never "fix" it by editing the palette. The four buckets, the palette and the light/dark rule are in `references/renderer.md`.

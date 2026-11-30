@@ -7,9 +7,10 @@
 | payload | `build_payload()` in `spec_model.py` | the only data the page knows |
 | layout | `layout()` | depth by BFS from `roots`, one barycenter pass |
 | drawing | `draw()` | SVG only, no canvas, no library |
-| tabs | `renderCards` / `renderScenarios` / `renderTrace` / `renderTable` | one function per tab, re-run on filter change |
-| inspector | `showBehaviour` / `showScenario` / `showState` / `showTransition` / `showStep` / `showMeta` | rebuilt on each selection |
-| probe | `window.__probe()` | the five numbers a render must answer — fit, panel, click, node, colour |
+| tabs | `renderCards` / `renderScenarios` / `renderTrace` / `renderTable` / `renderPlan` | one function per tab, re-run on filter change |
+| inspector | `showBehaviour` / `showScenario` / `showState` / `showTransition` / `showStep` / `showPlanStep` / `showMeta` | rebuilt on each selection |
+| plan tab | `renderPlan` | steps of `plan.json`, only when the file exists |
+| probe | `window.__probe()` | the numbers a render must answer — fit, panel, click, node, colour, plan |
 
 ## Rules that are easy to break
 
@@ -32,6 +33,7 @@
 - **The trace grows; it never clips.** `H` is computed from the tallest of the three columns (`TOP` + `(n-1)` × row pitch + half a box + padding), with 560px as the floor, and `.tracewrap` scrolls past its `max-height`. A row past the bottom of a fixed viewBox is not clipped by CSS — it is never drawn, so the trace looks complete with its last tests and files missing. The row-pitch constants, the box half-heights and the height formula move together; the counts come from the maps built in the same function, so no extra measurement is needed.
 - **Derive label budgets from the measured width, not a fixed character count.** Trace columns are percentage widths; a hard `slice(0, 34)` clips mid-word at narrow frames. Compute the budget from the column width and cut with `…`.
 - **No hand edits.** If a label is wrong, the YAML or the payload is wrong.
+- **The Steps tab is a projection of `plan.json`, never of the spec.** The tab exists only when the file sits next to the spec (`payload.plan`), because a behaviour spec has no steps of its own; one card per step, colour = step status, and the behaviour it closes is a link into `showBehaviour`. A plan whose `version` or `spec` disagrees with the YAML is drawn with a stale banner instead of being silently trusted, and a step whose behaviour left the file stays visible as an orphan — dropping it would make an out-of-date plan look complete. The refactor path keeps its own `steps` (`DATA.steps`, Plan/Steps/Checks tabs); the two never read each other's field.
 
 - **There is no synthetic-click shortcut.** `setPointerCapture` on the `<svg>` (which pan/zoom needs) retargets the trailing `click` at the `<svg>`, so an `dispatchEvent(new MouseEvent('click'))` probe passes while a real click on a node does nothing. Capture only when the gesture starts on empty canvas, mark every clickable group `data-hit` (`node` / `edge`), suppress the click a drag would deliver, and probe with `Input.dispatchMouseEvent`, never with a constructed event.
 - **Hairline geometry needs a fat, invisible hit target.** A 1.8px edge stroke is effectively unclickable with a real pointer; overlay a 14px transparent stroke carrying the same `data-hit` and wire the edge label to the same handler — the label is the click the user tries first.

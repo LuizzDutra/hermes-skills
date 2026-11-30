@@ -222,7 +222,8 @@ is committed.
 Step status is `todo`, `doing`, `done` or `blocked`. A step id is allocated once and kept while its
 behaviour exists, so a note written by a child stays attached; a step whose behaviour left the file
 is dropped on the next `specg plan`, with a warning. The plan carries the spec's `version`: when the
-spec moves on, `next` / `start` / `done` refuse until it is rebuilt.
+spec moves on, `next` / `start` / `done` refuse until it is rebuilt, and `spec_render.py` draws the
+Steps tab with a stale banner instead of pretending the steps still match.
 
 `history/<YYYY-MM-DD>-v<N>/` holds `spec.yaml` byte for byte plus `meta.json`:
 
