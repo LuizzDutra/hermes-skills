@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.5.0
+version: 1.7.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -45,7 +45,10 @@ files, a mechanical migration, long test runs.
    instead of re-dispatching: no single child owns the file set, and a dispatch costs more
    than the edit.
 6. **Between rounds: verify, then commit.** Re-run the suite, read the diff, run the boundary
-   checks, commit the phase yourself with the message you chose. When the plan file doubles as
+   checks, commit the phase yourself with the message you chose. When the round changes observable
+   behavior, grep the prose for the OLD behavior's wording (README, runbook, .env.example, HTML
+   docs) and fix it in the same round: a doc describing the pre-fix system ships silently, and the
+   variable the user must now set is the exact claim most likely missing from the guide. When the plan file doubles as
    the user's tracking surface, update its status column with the commit SHAs in the same pass —
    a stale "next" row makes the user re-ask what is already done.
 7. **Report one status line and end the turn.** Results arrive between turns; do not poll
@@ -84,12 +87,22 @@ parallelizes by concern, not by file:
 - One reviewer per concern with non-overlapping scopes — structure / feature behavior / test
   quality (mutation + prune) — and each brief ends with an explicit non-scope line naming the
   sibling reviewer. Overlapping briefs come back with duplicate findings to dedupe by hand.
+- Bound the review to the commit range the user names (the branch's first commit may be the base
+  they hand you) and put that range in every brief — an unbounded reviewer drifts onto pre-branch
+  code and reports findings nobody asked to defend. Before publishing the consolidated report,
+  re-verify the top-severity findings yourself against the tree: reviewer line numbers go stale and
+  a phantom alta inflates the whole correction plan.
+- Hand downstream fix/prune rounds the findings by test/symbol name plus a grep anchor, not by the
+  reviewer's line numbers — the fix commits between rounds shift lines, and a worker told
+  `file.py:449` edits the wrong site or hunts a test that moved.
 - Hand every reviewer the same severity rubric in the user's language (pt-BR here: alta = bug on a
   real path, broken boundary, security; média = fragility, unhandled edge case, test coupled to
   implementation; baixa = style/doc/comment) — without a shared rubric the consolidated labels
-  don't compare. Fix the deliverable too: full markdown report at a scratch path, findings returned
-  through an output_schema (severity, file, line, evidence, impact, recommendation) so the parent
-  validates and assembles instead of trusting prose.
+  - Fix the deliverable too: findings returned through an output_schema (severity, file, line,
+    evidence, impact, recommendation) so the parent validates and assembles instead of trusting prose.
+    The consolidated report itself goes to a DURABLE path (the repo's docs/ or the workspace), never
+    the scratch dir — scratch is pruned after 24 h, and a report parked there is gone when the user
+    asks for it days later; children's evidence and repro files may still live in scratch.
 - Require proof per finding: file:line plus an execution or an unambiguous code reading — "looks
   wrong" without evidence does not enter the report. Behavior reviewers experiment on a scratch
   copy; nobody edits the original.
@@ -113,6 +126,12 @@ When the user asks for a plan "to validate" before execution, the accept is a ha
   before presenting the plan for approval.
 - On accept, fold the user's decisions into the plan file first, then dispatch — the brief and
   the plan must agree, and the plan file is what a later session reads.
+- A scope cut the user makes (a component frozen out of use) PARKS the affected findings instead of
+  deleting them: mark them in the report and the plan with the condition that revives them ("fix
+  before any user-facing use"), and drop only the work items. Deleting the finding loses it;
+  keeping the work item burns effort on a frozen surface. When the cut names an ambiguous noun
+  (the repo's own frontend vs templates that instruct generated frontends), state your reading and
+  the alternative before cutting — a misread cut removes work the user wanted kept.
 - A defect found while reviewing your own plan (import cycle, dependency inverted in the commit
   order) is fixed in the plan file and disclosed at presentation — never dispatched as-is.
 
@@ -130,6 +149,21 @@ per dispatch:
   scope and why. A child told to implement step N may otherwise "helpfully" execute its cleanup —
   e.g. removing a duplicated prompt block the plan keeps until a later step on purpose.
 
+### Closing the branch (local integration)
+
+After the last verified commit the branch is the deliverable, and for a local feature branch the
+integration is local too:
+
+- Check `git rev-list --left-right --count <base>...<branch>` before promising a merge shape:
+  `0  N` means `--ff-only` fast-forwards with no merge commit and no conflict risk; anything
+  behind means rebase-vs-merge is a user decision, not yours to default.
+- Give the exact closing commands (checkout base, `merge --ff-only`, run the full gate on the
+  merged tree, `branch -d` after it passes) and leave the push to the user — the user pushes their
+  own remotes; never push from the session.
+- End with the parked leftovers named and reasoned (frozen surface, design-level refactor,
+  negligible severity) instead of silently opening another round or implying the branch fixed
+  everything the review found.
+
 ## Rules
 
 - **Children never run git in parallel.** Parallel children race the index, and serialized commits keep the history and the messages yours. A single serialized execution child may commit its own sub-steps (one green commit at a time, staged by explicit path — the spec-graph Mode 6 shape); the parent still verifies every commit before quoting it. Checkout, stash and rebase are never a child's job.
@@ -139,7 +173,10 @@ per dispatch:
   exist yet. Give it its own test path plus `-p no:cacheprovider` and `PYTHONDONTWRITEBYTECODE=1`;
   concurrent runs otherwise race on `.pytest_cache` and `__pycache__`.
 - **Name what must not change.** "Only `service.py`; do not edit tests" when the phase is
-  production-only. Without it, a child makes its phase green by rewriting the assertions.
+  production-only. Without it, a child makes its phase green by rewriting the assertions. State the
+  editable set as an allowlist — "files you may edit: ..." — plus the no-git line (no
+  add/commit/checkout/stash; the orchestrator commits), so a child's "helpful" cleanup of a
+  neighboring file or an index race is visibly out of contract instead of merely discouraged.
 - **When the tree must be red during a phase, ask for a classification table**: test, exception
   type, expected/unexpected. "34 failed, 32 passed" proves nothing on its own.
 - **Verify self-reports.** A child's "185 passed" may be its own file only. Re-run the suite; check
@@ -153,6 +190,15 @@ per dispatch:
   confirm the suite fails before accepting the phase. New contract tests (secret non-leak, import
   boundary, status mapping) get the same proof: apply the exact flaw they claim to catch — zero the
   key, add the forbidden import — and confirm they fail before trusting them.
+  A contract enforced at import time (validate the catalog on import) is guarded by a
+  reload-raises test — re-import the module and expect the exception — not by a call-site test:
+  without it, deleting the module-level validate call leaves the whole suite green, because no test
+  exercises the import side effect itself.
+  A mutant battery is cumulative across phases, not per-phase: after any later round touches the
+  modules earlier mutants live in, re-run that battery against the merged tree — a fix that landed
+  without its guard test lets the mutant walk again, and only the re-run sees it. A surviving
+  mutant is a binding task for the phase's own brief (guard test and fix in the same commit, since
+  phases that are only green together squash anyway), not a separate dispatch.
   Match the probe to the phase type. A phase that packages a document or constant into code gets a
   byte-identity diff against the source artifact — a length check alone hides a truncated copy. A
   phase that moves or renames a symbol gets a tree-wide grep for the OLD name, and that includes the
@@ -208,6 +254,11 @@ per dispatch:
   a real run through the new wiring, not just the suite.
 - Reverting a mutation with `git checkout` also discards the uncommitted work the round left in
   that file. `cp` the original to a scratch path before mutating and restore from the copy.
+- When the mutant run must not touch the live tree at all — executor verification or a post-prune
+  re-run — work in a disposable copy of the working tree: `cp -a` the editable dirs plus the config
+  files pytest needs. `git archive HEAD` will not do: it omits the uncommitted phase work the
+  mutants have to see, and a battery run against the committed state proves nothing about the
+  phase. The copy is throwaway, so no restore loop is needed there.
 - A mutation that removes a loop's termination guard hangs instead of failing, and the timeout
   kills the shell BEFORE the restore line runs — the tree stays mutated. Mutate the
   assertion-relevant branch (a status check returning `True`, a call deleted), never the
