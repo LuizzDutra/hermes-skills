@@ -159,16 +159,20 @@ TEMPLATE = r"""<!DOCTYPE html>
     background:var(--card);padding:2px 4px;border-radius:6px;pointer-events:none}
   .legend i{display:inline-block;width:11px;height:9px;border-radius:3px;margin-right:5px;vertical-align:middle}
   .legend span{white-space:nowrap}
-  #body-beh,#body-scen,#body-trace,#body-table{flex:1;min-width:0}
+  #body-beh,#body-scen,#body-trace,#body-table,#body-plan{flex:1;min-width:0}
   .tracewrap{overflow:auto;max-height:620px;border:1px solid var(--bd);border-radius:12px}
-  #inspector{flex:0 0 320px;width:320px;max-height:700px;overflow:auto;
+  #inspector{position:relative;flex:0 0 320px;width:320px;max-height:700px;overflow:auto;order:2;
     border:1px solid var(--bd);border-radius:12px;background:var(--card);
     padding:14px;display:none}
   #inspector.open{display:block}
+  /* The panel scrolls, so the close button rides in a sticky row: an absolute
+     button would scroll out of reach on a long behaviour. */
+  #inspector .ihead{position:sticky;top:-14px;z-index:2;margin:-14px -14px 0;padding:6px 6px 0;
+    display:flex;justify-content:flex-end;pointer-events:none}
+  #inspector .close{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;
+    cursor:pointer;padding:2px 4px;pointer-events:auto}
   #inspector h2{font-size:14px;margin:0 0 2px;font-weight:650;line-height:1.35}
   #inspector .sub{color:var(--muted);font-family:var(--mono);font-size:11px;margin-bottom:10px;word-break:break-all}
-  #inspector .close{position:absolute;top:8px;right:10px;border:0;background:transparent;color:var(--muted);
-    font-size:18px;line-height:1;cursor:pointer;padding:2px}
   .sec{margin-top:14px}
   .sec h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 6px;font-weight:650}
   .rule{font-size:13px;line-height:1.5;border-left:2px solid var(--acc);padding-left:10px;margin:0}
@@ -205,9 +209,10 @@ TEMPLATE = r"""<!DOCTYPE html>
   footer{color:var(--muted);font-size:11px;display:flex;gap:10px;flex-wrap:wrap;font-family:var(--mono)}
   .tip{color:var(--muted);font-size:11.5px}
   @media (max-width:880px){
-    main{flex-direction:column}
+    main{flex-direction:column;align-items:stretch}
     #stage{height:460px;width:100%}
-    #inspector{position:static;width:auto;max-width:none;max-height:none;flex:none;margin-bottom:12px}
+    #inspector{position:static;width:auto;max-width:none;max-height:none;flex:none;order:0;margin-bottom:12px}
+    #inspector .ihead{margin:-14px -14px 0}
     .cards{grid-template-columns:1fr}
   }
 </style>
@@ -453,7 +458,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     window.__applyView();
   }
   function openInspector(html, focusId) {
-    insp.innerHTML = `<button class="close" aria-label="close">×</button>` + html;
+    insp.innerHTML = `<div class="ihead"><button class="close" aria-label="close">×</button></div>` + html;
     insp.classList.add("open");
     if (state.tab === "graph") { state.fitted = false; draw(); focusNode(focusId); }
     // Below 880px the panel is a block under the graph: opening it out of view
