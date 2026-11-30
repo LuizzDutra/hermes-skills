@@ -90,6 +90,13 @@ scan de árvore inteira é inventário, não gate.
   `plan.yaml` carregam ids de passo/check de propósito — o leitor navega o plano por
   eles. Nunca roteie esses arquivos para limpeza e exclua os tokens deles do
   inventário de código.
+- **Triage `docstring-module` no nível do arquivo quando é usage de CLI.** Docstring
+  de módulo publicada por argparse (`description=__doc__`) é saída de `--help`: os
+  exemplos de uso carregam ids na forma genérica (`P<n>`, `S-2`) que o scanner lê como
+  família `step`. O id ali documenta a forma do comando, não cita um artefato — a
+  linha NUNCA TOCAR vale para a docstring inteira. Não reescreva o exemplo para
+  "ficar mais genérico" (já é) nem apague o comando que o exemplo ensina; se o
+  inventário precisa zerar, allowlist no arquivo, não reescrita.
 
 ## Arquivos
 

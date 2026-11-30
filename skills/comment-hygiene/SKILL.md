@@ -1,7 +1,7 @@
 ---
 name: comment-hygiene
 description: "Use when writing or cleaning comments and docstrings."
-version: 2.2.0
+version: 2.2.1
 author: Hermes Agent
 license: MIT
 metadata:
