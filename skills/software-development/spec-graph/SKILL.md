@@ -1,7 +1,7 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 1.7.4
+version: 1.8.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -40,6 +40,7 @@ Put this alone on its own line in your reply: `::preview{file="<abs path>/.specs
 - A new feature with observable behaviour, or a **behaviour change** to shipped code (delta spec).
 - Anything with states, guards or an order of operations.
 - Adopting the skill in a repo that already has tests: bootstrap the links with `spec_link.py` (`references/workflows.md`).
+- The repo runs **OpenSpec** (an `openspec/` tree) and a change needs a graph, refs or test links: bridge the change JSON to a delta spec instead of rewriting the markdown (`references/openspec-integration.md`).
 - A **refactor** with a checkable structural target and more than a couple of steps (`kind: refactor`).
 - The user says "spec this", "what should it do first", "show me the behaviour", "implement this spec".
 - The user asks for a **demo or mock graph** that exercises every status bucket: start from `templates/demo.spec.yaml` and back it with a real test run, never with hand-painted colours.
@@ -215,6 +216,7 @@ The HTML is self-contained (no CDN) and adapts to the frame.
 - `references/format.md` — the schema: fields, ids, EARS patterns, refs, linking, status lifecycle
 - `references/workflows.md` — the exact wording of each mode, review etiquette, autonomous mode
 - `references/refactor-playbook.md` — what running a plan costs: checks, consolidation, delegation, moves
+- `references/openspec-integration.md` — bridging an OpenSpec change or as-built spec to YAML and back (`scripts/openspec_bridge.py`)
 - `references/renderer.md` — invariants for maintaining the HTML review surface
 - `templates/spec.spec.yaml`, `templates/refactor.plan.yaml`, `templates/delta.spec.yaml`, `templates/demo.spec.yaml`
 - `scripts/` — lint, render, verify, link, checks, test skeletons (stdlib only)
