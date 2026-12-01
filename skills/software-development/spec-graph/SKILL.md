@@ -1,7 +1,7 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 2.0.0
+version: 2.1.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -86,6 +86,22 @@ apply each answer point-by-point (they often arrive as terse numbered replies �
 the question it answers instead of re-asking), bump the spec `version`, keep `status: approved`
 (never demote a spec because of its own amendment), re-lint, re-render, preview again, then
 summarise field by field what changed. Batch related edits into one version bump, not one per turn.
+
+Corrections to a draft that is still `proposed` run the same etiquette with a lighter gate: when the
+request does not name the field it wants changed, ask what should be different (one clarify round,
+not a chain) before editing; apply every answer in one pass; bump the `version` once per correction
+pass even though the spec never left `proposed`; keep `status: proposed`; re-lint, re-render — and
+show the spec diff before touching any code. The draft is usually untracked at this stage, so
+`git diff` prints nothing: snapshot the current `spec.yaml` to a scratch file before the first edit
+and build the diff from it (`diff -u --label a/.specs/<cap>/spec.yaml --label b/.specs/<cap>/spec.yaml
+<scratch> <spec>`), then paste the diff in the reply instead of only naming the fields.
+
+When a correction changes *when* something is observable (persistent while a state holds → shown
+exactly once, or the reverse), the rule's EARS keyword changes with it (`WHILE` → `WHEN`), every
+sibling scenario of that behaviour is re-derived from the new semantics, and the mechanism (e.g. a
+message consumed by the first render that follows the triggering request) is pinned in a context
+note. Editing only the one scenario's `then` leaves the rule and its siblings describing the old
+behaviour, and the next lint will not catch the mismatch because each line still parses.
 
 Two amendments need more than that bump:
 
