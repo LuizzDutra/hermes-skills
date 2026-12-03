@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.7.0
+version: 1.7.1
 author: Hermes Agent
 license: MIT
 metadata:
@@ -267,3 +267,12 @@ integration is local too:
   files import them as `from tests.conftest import X`. Without the package init, pytest imports
   the same conftest under two module names and identity/`isinstance` checks across files
   fracture; the init makes pytest load conftest once as `tests.conftest`.
+- Pin the execution level per task when it matters, and put `option` INSIDE each task object
+  (`tasks[i].option`), never at the top of the spawn call — a top-level `option` is rejected and
+  the dispatch silently runs at the default. When the child must match another harness's
+  reasoning default for a comparability measurement, name the level in the brief and confirm
+  what the level maps to before dispatching — "same model" alone is not the same reasoning
+  effort.
+- Stopping a child returns its partial output at once, but the batch-complete notification still
+  arrives later marked `interrupted` — treat that late message as bookkeeping of work already
+  stopped and counted, never as a new result to re-verify or re-dispatch.
