@@ -5,14 +5,15 @@
     specg status [spec]                  one screen: lint, behaviours, plan, history, evidence
     specg lint [spec]                    schema, ids, wiring, file refs
     specg render [spec]                  draw graph.html (prints the preview line)
+    specg view [spec] [--tab …]          the same payload as a terminal view
     specg verify [spec]                  run the repo tests, map JUnit onto behaviours, redraw
     specg link [spec] [--check|--apply --yes]     keep the test links honest
-    specg test [spec] --only BEH-004     failing skeleton for one behaviour
+    specg test [spec] --only <BEH-NNN>   failing skeleton for one behaviour
     specg checks [spec]                  refactor checks
     specg plan [spec]                    plan.json: one ordered step per behaviour
     specg next [spec] [--brief]          steps whose dependencies are done
-    specg brief [spec] S-2               one step as a subagent instruction block
-    specg start|done|block [spec] S-2    move a step, `done` only with evidence
+    specg brief [spec] <S-N>             one step as a subagent instruction block
+    specg start|done|block [spec] <S-N>  move a step, `done` only with evidence
     specg archive [spec] --note "..."    dated copy under .specs/<cap>/history/
     specg list|history [spec]            every snapshot, oldest first
     specg show [spec] <id> [--meta]      one snapshot
@@ -45,13 +46,14 @@ import spec_model  # noqa: E402
 import spec_plan  # noqa: E402
 import spec_render  # noqa: E402
 import spec_tests  # noqa: E402
+import spec_text  # noqa: E402
 import spec_verify  # noqa: E402
 from spec_model import SpecError, _as_list, git_state, load_spec, validate  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent
 TEMPLATE = SCRIPTS.parent / "templates" / "spec.spec.yaml"
 COMMANDS = (
-    "new", "status", "lint", "render", "verify", "link", "test", "checks",
+    "new", "status", "lint", "render", "view", "verify", "link", "test", "checks",
     "plan", "next", "brief", "start", "done", "block",
     "archive", "list", "history", "show", "restore", "diff",
 )
@@ -216,6 +218,8 @@ def main() -> int:
             out = spec_path.parent / "graph.html"
             print(f"::preview{{file=\"{out}\"}}")
             return rc or lint_rc
+        if args.command == "view":
+            return call(spec_text, [str(spec_path)] + rest)
         if args.command == "verify":
             argv = [str(spec_path)] + rest
             if "--render" not in rest and "--no-render" not in rest:

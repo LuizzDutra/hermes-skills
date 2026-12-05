@@ -306,6 +306,9 @@ TEMPLATE = r"""<!DOCTYPE html>
   const diffs = new Set([...(DATA.diff?.added || []), ...(DATA.diff?.changed || [])]);
 
   function effective(b) {
+    // The rule lives once, in spec_model.effective_bucket(); the payload carries
+    // the answer as `bucket`. The fallback keeps an older payload readable.
+    if (b.bucket) return b.bucket;
     if (b.result === "fail") return "fail";
     if (b.status === "implemented" && b.result === "missing") return "missing";
     // "implemented" is a claim until a test run backs it up.
@@ -635,7 +638,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   // graph model
   function model() {
     if (IS_REF) {
-      const nodes = (DATA.steps || []).map(s => ({ id: s.id, name: s.title, description: s.note || "", status: s.status, step: s }));
+      const nodes = (DATA.steps || []).map(s => ({ id: s.id, name: s.title, description: s.note || "", status: s.bucket || s.status, step: s }));
       const edges = [];
       (DATA.steps || []).forEach(s => (s.depends_on || []).forEach(d => edges.push({
         id: s.id + "@" + d, from: d, to: s.id, event: "", guard: "", effect: "", behaviours: [], refs: [],
@@ -1317,7 +1320,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       `<div class="tip">no files listed</div>`;
     openInspector(`
       <h2>${esc(s.title)}</h2>
-      <div class="sub">${s.id} · <span style="color:${PAL[st]}">${st}</span>${s.depends_on.length ? " · after " + s.depends_on.join(", ") : ""}</div>
+      <div class="sub">${s.id} · <span style="color:${PAL[s.bucket || st]}">${st}</span>${s.depends_on.length ? " · after " + s.depends_on.join(", ") : ""}</div>
       ${s.note ? `<p class="rule">${esc(s.note)}</p>` : ""}
       <div class="sec"><h3>Check</h3>
         ${chk ? `<div class="ref"><span class="tdot" style="background:${cr ? (cr.ok ? PAL.implemented : PAL.fail) : MUTED}"></span>
@@ -1332,9 +1335,9 @@ TEMPLATE = r"""<!DOCTYPE html>
   }
 
   function renderStepCards() {
-    const order = ["doing", "todo", "blocked", "done"];
+    const order = ["fail", "doing", "todo", "blocked", "done"];
     const groups = {};
-    (DATA.steps || []).forEach(s => { const k = s.status || "todo"; (groups[k] = groups[k] || []).push(s); });
+    (DATA.steps || []).forEach(s => { const k = s.bucket || s.status || "todo"; (groups[k] = groups[k] || []).push(s); });
     const inv = (DATA.invariants || []).length
       ? `<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 0 2px">
            <span style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:${MUTED}">invariants</span>
@@ -1358,7 +1361,7 @@ TEMPLATE = r"""<!DOCTYPE html>
       }).join("");
       return `<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;margin-top:6px">
         <span class="tdot" style="background:${PAL[k]}"></span>
-        <span style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:${MUTED}">${k}</span>
+        <span style="font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:${MUTED}">${k === "fail" ? "check failing" : k}</span>
         <span style="font-size:11px;color:${MUTED}">${groups[k].length}</span></div>${cards}`;
     }).join("");
     const box = $("#body-beh");
@@ -1390,7 +1393,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   function renderStepTable() {
     const rows = (DATA.steps || []).map(s => `<tr data-step="${s.id}" style="cursor:pointer">
       <td class="mono">${s.id}</td><td>${esc(s.title)}</td>
-      <td><span class="tdot" style="background:${PAL[s.status]}"></span> ${s.status}</td>
+      <td><span class="tdot" style="background:${PAL[s.bucket || s.status]}"></span> ${s.status}</td>
       <td class="mono">${s.depends_on.join(", ") || "—"}</td>
       <td class="mono">${s.check || "—"}${s.checkResult ? (s.checkResult.ok ? " ✓" : " ✗") : ""}</td>
       <td class="mono">${s.touches.map(t => esc(t.path)).join("<br>") || "—"}</td></tr>`).join("");
@@ -1423,7 +1426,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     const eff = beh ? effective(beh) : "none";
     openInspector(`
       <h2>${esc(s.title)}</h2>
-      <div class="sub">${s.id} · <span style="color:${PAL[s.status] || PAL.todo}">${s.status}</span>
+      <div class="sub">${s.id} · <span style="color:${PAL[s.bucket || s.status] || PAL.todo}">${s.status}</span>
         ${s.depends_on.length ? " · after " + s.depends_on.join(", ") : ""}</div>
       ${s.note ? `<p class="rule">${esc(s.note)}</p>` : ""}
       <div class="sec"><h3>Behaviour</h3>

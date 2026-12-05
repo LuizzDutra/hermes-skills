@@ -851,6 +851,41 @@ def _result_for(beh: dict, results: dict | None) -> tuple[str, list]:
     return table.get("status", ""), table.get("tests", [])
 
 
+#: Every bucket a behaviour or step can be painted as. The HTML palette, the
+#: terminal view and the header counters all key off these names.
+BUCKETS = ("fail", "divergent", "missing", "proposed", "draft", "unverified", "implemented")
+
+
+def effective_bucket(status: str, result: str, has_run: bool) -> str:
+    """The single status→bucket rule, shared by `graph.html` and `spec_text.py`.
+
+    Mirrors `effective()` in `spec_render.py` name for name: a claim of
+    `implemented` is `unverified` until a run backs it up, and `approved` means
+    agreed-but-not-built, which reads as untested. It lives here so the terminal
+    view reads one field instead of re-deriving the rule in a second place —
+    two copies of this rule drift, and colour is status, never decoration.
+    """
+    if result == "fail":
+        return "fail"
+    if status == "implemented" and result == "missing":
+        return "missing"
+    if status == "implemented" and not has_run:
+        return "unverified"
+    if status == "divergent":
+        return "divergent"
+    if status == "approved":
+        return "missing"
+    return status or "draft"
+
+
+def step_bucket(status: str, check: dict | None) -> str:
+    """A refactor step is red while its check is red, whatever its status says."""
+    status = status or "todo"
+    if status == "done" and isinstance(check, dict) and check.get("ok") is False:
+        return "fail"
+    return status
+
+
 def build_payload(
     spec: Spec,
     report: Report,
@@ -864,6 +899,7 @@ def build_payload(
     root = spec.root
     behaviours = [b for b in (data.get("behaviours") or []) if isinstance(b, dict) and b.get("id")]
     by_id = {str(b["id"]): b for b in behaviours}
+    has_run = bool((results or {}).get("generated"))
 
     machine = data.get("machine")
     if isinstance(machine, dict):
@@ -925,6 +961,7 @@ def build_payload(
                 "title": beh.get("title") or "",
                 "rule": beh.get("rule") or "",
                 "status": beh.get("status") or "draft",
+                "bucket": effective_bucket(beh.get("status") or "draft", status, has_run),
                 "transition": beh.get("transition") or "",
                 "scenarios": [
                     {
@@ -971,7 +1008,10 @@ def build_payload(
         "untested": sum(1 for b in out_behaviours if not b["tests"]),
         "uncoveredTransitions": sum(1 for t in (machine or {}).get("transitions", []) if not t["behaviours"]),
         "deadRefs": sum(1 for b in out_behaviours for r in b["refs"] if r.get("ok") is False),
+        "buckets": {},
     }
+    for beh in out_behaviours:
+        counts["buckets"][beh["bucket"]] = counts["buckets"].get(beh["bucket"], 0) + 1
 
     return {
         "spec": data.get("spec") or "",
@@ -1241,6 +1281,7 @@ def _payload_refactor(spec: Spec, report: Report, results: dict | None, diff: di
                     for t in _as_list(step.get("touches"))
                     if isinstance(t, dict)
                 ],
+                "bucket": step_bucket(str(step.get("status") or "todo"), check_results.get(cid) if cid else None),
             }
         )
 

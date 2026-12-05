@@ -1,7 +1,7 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 2.1.0
+version: 2.2.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -171,6 +171,7 @@ the normal case; anything after the command is forwarded to the underlying scrip
 | `specg status [spec]` | one screen: lint, behaviours by status, plan progress, last evidence, last snapshot |
 | `specg lint [spec]` | schema, ids, machine wiring, `after` wiring, file/symbol refs, git state |
 | `specg render [spec]` | writes `graph.html` and prints the `::preview` line; a red lint still renders, with the banner |
+| `specg view [spec] [--tab graph\|behaviours\|scenarios\|trace\|plan\|checks]` | the same payload as a terminal listing — a convenience, never the review gate |
 | `specg verify [spec]` | runs `repo.commands.test`, parses JUnit, marks the graph |
 | `specg link [--check\|--apply --yes]` | suggest, apply and check the `tests:` links |
 | `specg test --only BEH-003` | failing skeleton for one behaviour |
@@ -178,8 +179,8 @@ the normal case; anything after the command is forwarded to the underlying scrip
 | `specg plan / next / brief / start / done / block` | the implementation loop, below |
 | `specg archive / list / show / restore / diff` | the dated history, below |
 
-The scripts behind it stay callable on their own — `spec_lint.py`, `spec_render.py`, `spec_verify.py`,
-`spec_link.py`, `spec_checks.py`, `spec_tests.py`, `spec_plan.py`, `spec_archive.py` — and
+The scripts behind it stay callable on their own — `spec_lint.py`, `spec_render.py`, `spec_text.py`,
+`spec_verify.py`, `spec_link.py`, `spec_checks.py`, `spec_tests.py`, `spec_plan.py`, `spec_archive.py` — and
 `spec_model.py` is the library the rest import.
 
 Exit codes, because "it printed something" is not a result:
@@ -188,6 +189,7 @@ Exit codes, because "it printed something" is not a result:
 |---|---|---|---|
 | `spec_lint.py` | no errors (warnings are fine) | schema, ref or wiring error | — |
 | `spec_render.py` | written, lint clean | written **with a red banner** — lint failed, not evidence | — |
+| `spec_text.py` | printed, lint clean | printed **with a red banner** — lint failed, not evidence | the spec does not load |
 | `spec_verify.py` | every declared behaviour passed | a behaviour failed or is missing | no JUnit report: a setup error, never a green run |
 | `spec_checks.py` | every step's check satisfied | at least one check failed | — |
 | `spec_link.py --check` | every declared test id resolves | a declared id is stale | collection failed |
@@ -239,6 +241,8 @@ generated artifact.
 
 **Mirror edits into the repo the skill was installed from.** The profile copy is what runs; the installed tree is the source of truth — resolve that repo from the skill directory (`git -C <skill_dir> rev-parse --show-toplevel`, or the repo that contains it), never from a hardcoded path. After a batch of edits copy every changed file across, prove parity with `diff -rq --exclude=__pycache__` between the two trees, and commit; leave the push to the user. An edit left only in the profile is overwritten by the next install. Diff the two trees **before** committing: parallel sessions mirror profile edits into the repo under their own commits, and a commit that only re-copies already-mirrored files comes back `nothing to commit` — the parity diff tells you whether anything is still yours to commit.
 
+Check parity **before the first edit, not only after**. A repo that has fallen whole versions behind the installed tree cannot be synced by copying "the changed files": the command table, the scripts and the references in the repo describe a different skill, and every edit you make is relative to a base the repo never had. Copy the whole tree, prove parity, and **say in the commit body that the commit carries the intervening versions** — otherwise a feature-sized subject line sits over a diff that rewrites the skill, and the reviewer has no way to tell which hunks are yours. Expect `diff -rq` to flag files that `git status` will not stage when the only difference is line endings (CRLF in the profile, LF in the index): the commit is what matters, so read `git status --short` after staging, not the raw diff.
+
 ## Hard rules
 
 - **Every `rule` contains `SHALL`; a scenario has exactly one `when`; every `then` is observable from outside** (output, stored state, a message, a status — not "calls X"). A sentence that needs "and" for two triggers is two behaviours.
@@ -266,7 +270,9 @@ The HTML is self-contained (no CDN) and adapts to the frame.
 - **Plan / Steps / Checks** — for `kind: refactor`: steps as a dependency graph, each step card with its check, and the last check run. A behaviour spec with a `plan.json` next to it gets a **Steps** tab instead: one card per implementation step, status-coloured, linking to the behaviour it closes; a stale plan is flagged, an orphan step stays visible.
 - **Inspector** — rule, scenarios, tests with pass/fail, refs with `open` actions, an **Ask to change this behaviour** button that sends a prompt back into the chat, and `showScenario`/`showMeta` panels behind every clamped card. Anything cut off in a card must be readable here.
 
-**Colour is status, never decoration.** `implemented` is teal until `spec_verify.py` writes `results.json` and green after; `approved` paints as untested, `proposed` has its own colour, a failing linked test paints red, and a `done` step with a failing check stays red. Never read teal as done and never "fix" it by editing the palette. The four buckets, the palette and the light/dark rule are in `references/renderer.md`.
+**Colour is status, never decoration.** `implemented` is teal until `spec_verify.py` writes `results.json` and green after; `approved` paints as untested, `proposed` has its own colour, a failing linked test paints red, and a `done` step with a failing check stays red. Never read teal as done and never "fix" it by editing the palette. The rule itself lives once, in `spec_model.effective_bucket()`/`step_bucket()`; the payload carries the answer as `bucket` and both surfaces paint from that field, so a new surface reads a value instead of re-deriving a colour. The four buckets, the palette and the light/dark rule are in `references/renderer.md`.
+
+**`specg view` is a text projection of the same payload, not a second renderer.** It reads `build_payload()` — never the YAML — so the tab order, buckets, counts and ref statuses cannot disagree with `graph.html`, and it is for looking at a spec while you are already in a terminal (`--tab trace`, `--width`, `NO_COLOR`). It does not replace the preview: approving a machine means seeing the graph, and a listing cannot be clicked, filtered or shown in the chat frame. Print it when the user asks to see the spec in the terminal; keep the gate on `::preview`.
 
 **The render is a view, not the deliverable.** The preview pans, zooms and refits, and the panel docks or scrolls; a column that clips at 960px or a flow with six layers is a viewing nuisance, never a spec defect. Do not add, merge, split or reorder behaviours and steps to make a picture fit, do not compare viewports, and do not volunteer layout findings — the YAML describes the system, the graph shows what the YAML says, and the reviewer's question is about the behaviour.
 
@@ -312,6 +318,6 @@ The HTML is self-contained (no CDN) and adapts to the frame.
 - `references/format.md` — the schema: fields, ids, EARS patterns, refs, linking, status lifecycle
 - `references/workflows.md` — the exact wording of each mode, review etiquette, autonomous mode
 - `references/refactor-playbook.md` — what running a plan costs: checks, consolidation, delegation, moves
-- `references/renderer.md` — invariants for maintaining the HTML review surface
+- `references/renderer.md` — invariants for maintaining the HTML review surface, and the rules for any second projection (text/TUI) of the same payload
 - `templates/spec.spec.yaml`, `templates/refactor.plan.yaml`, `templates/delta.spec.yaml`, `templates/demo.spec.yaml`
 - `scripts/` — specg (the surface), lint, render, verify, link, checks, plan, archive, test skeletons (stdlib only)

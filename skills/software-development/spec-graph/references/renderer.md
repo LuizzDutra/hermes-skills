@@ -5,6 +5,7 @@
 | part | lives in | note |
 |---|---|---|
 | payload | `build_payload()` in `spec_model.py` | the only data the page knows |
+| bucket | `effective_bucket()` / `step_bucket()` in `spec_model.py` | the status→colour rule, computed once and carried as `bucket`; the page and `spec_text.py` both read it |
 | layout | `layout()` | depth by BFS from `roots`, one barycenter pass |
 | drawing | `draw()` | SVG only, no canvas, no library |
 | tabs | `renderCards` / `renderScenarios` / `renderTrace` / `renderTable` / `renderPlan` | one function per tab, re-run on filter change |
@@ -20,7 +21,7 @@
 - **Height follows content.** The stage is sized from the node bbox, clamped to 340–700px; a fixed tall stage leaves the chat frame mostly empty.
 - **React to width, not height.** The `ResizeObserver` ignores height-only changes; otherwise our own stage resize triggers a second fit and the view jumps right after the inspector opens.
 - **`rendered` ≠ `generated`.** `rendered` is when the HTML was written; `generated` exists only after a test run. Collapsing them makes every `implemented` behaviour look verified — the "unverified" state keys off `DATA.generated` for exactly this reason.
-- **Colour is status, never decoration.** Edge colour = worst attached behaviour; step colour = plan status; a `done` step with a failing check stays red. Never "fix" a red node by changing the palette.
+- **Colour is status, never decoration.** Edge colour = worst attached behaviour; step colour = plan status; a `done` step with a failing check stays red. Never "fix" a red node by changing the palette. The rule is `b.bucket` / `s.bucket` from the payload (`effective_bucket()` and `step_bucket()` in `spec_model.py`); the JavaScript fallback in `effective()` exists only to keep an older payload readable, so a change to the rule goes in Python and both surfaces follow. The refactor step groups key off the bucket too, which is why `renderStepCards`'s `order` array carries `fail` — a bucket missing from it drops those cards silently, and the group is labelled `check failing` rather than `fail`.
 - **Diff rings key off behaviours, not states.** The diff set holds `BEH-…` ids; a state is touched when one of the behaviours attached to its edges is in that set. Comparing the state id to the diff set never matches, and a delta renders as if nothing changed.
 - **Stacked self-loops need an index.** Two transitions on one state draw the same arc; offset each loop by its position (`lift = 1 + k * 0.4`) or one edge hides the other and both labels collide.
 - **Long node titles wrap, they do not vanish.** Four lines with an ellipsis plus a `<title>` tooltip for plan steps; three lines for states. Truncating silently loses the thing the reviewer needs.
@@ -43,6 +44,29 @@
 - **A status missing from `ORDER` drops its cards.** Cards are grouped by `effective(b)` and only `ORDER` keys are rendered, so a status the YAML still allows must map to an `ORDER` key before it reaches the grid. `approved` maps to `missing` for that reason — reintroducing it as a bucket means adding it to `ORDER`, `RANK`, `RANK_LABEL` and `PAL` together, or behaviours vanish from the Behaviours tab while the header still counts them.
 - **The legend is four buckets.** `implemented` (teal without a run, green with one), `untested`, `proposed`, `failing`. `draft` and `divergent` keep colours but stay out of the legend; adding a fifth row means the summary and the filters have to agree with it. The header counters come from the same `effective()` mapping the paint uses, one chip per bucket present — a count computed by a different rule puts a number in the header that the node colours contradict. Filters key off the painted bucket too: `implemented` includes the unverified, or the filter empties a graph the legend calls populated.
 
+## A second projection (text, TUI, anything else)
+
+The payload is the only data a view may read, so a terminal view is allowed — as a projection of
+`build_payload()`, never of the YAML. That is what keeps two views from describing two specs.
+
+- **Lift the paint rule into the payload before the second view exists.** The four-bucket mapping
+  lives inside the page (`effective()`, `ORDER`, `PAL`); a second renderer that cannot read it
+  reimplements it, and the copy quietly becomes the source of truth the day a status moves. Emit a
+  `bucket` per behaviour and per step from `spec_model.py`, make `effective()` read that field, and
+  only then build the second view.
+- **Do not port the layout.** BFS, the barycenter pass, `fit()` and pan/zoom exist to place nodes on
+  a canvas. A terminal reads an adjacency listing: one state per line, its out-transitions beneath
+  it with event, guard and the attached behaviour ids, marked with the worst attached bucket; a
+  `flow` reads as step → next, in order. Reimplementing node placement in cells is wasted work and
+  reads worse than a list.
+- **It is never the review gate.** Approval needs the graph — a listing has nothing to click into
+  and no edges to follow — so the `::preview{file="…/graph.html"}` line stays the surface the
+  reviewer acts on. A text view is for reading a spec while already in a terminal (`specg status`, or
+  a `view` subcommand beside it), never a replacement for `render` in propose/amend.
+- **Same two constraints as the page:** stdlib only — a Node/npm/TUI framework is exactly the
+  dependency the skill refuses — and colour from the bucket alone, off when `NO_COLOR` is set or
+  stdout is not a TTY, with width from the terminal and `…` cuts.
+
 ## Theme
 
 The frame injects `--foreground`, `--muted-foreground`, `--accent`, `--border`, `--card`; the page must not set its own background, font, or margin. Palette hue is picked from the luminance of `--foreground`, so light and dark both work — a new colour needs both a light and a dark value in `PAL`.
@@ -64,5 +88,9 @@ Test at ~760px and ~1100px: below 880px the inspector sits in normal flow above 
 **Click paths need real pointer input.** `setPointerCapture` on the `<svg>` retargets the trailing `click`, so `dispatchEvent(new MouseEvent('click'))` passes while a real click on a node does nothing. Send `Input.dispatchMouseEvent` (`mousePressed` + `mouseReleased` at the element's on-screen centre), check `elementFromPoint` first — and check *identity*, not just presence: the hit must be the target itself (its id, `data-*` or the closest `[data-plan]`/`[data-beh]`), because a tab inside a horizontally scrollable bar or a card below the fold lets the dispatch land on whatever neighbour occupies that pixel. When the target is off screen, `scrollIntoView({block:'center'})`, wait a beat, and re-read the rect before dispatching — the first measurement was taken before the scroll, so the stale coordinate clicks something else. Then read `inspector.open` and `inspector.sections` from `__probe()`.
 
 **A sticky element is verified by forced scroll, not by a tall fixture.** The default panels rarely overflow, so `position: sticky` looks verified while never having scrolled once: set `#inspector.style.maxHeight` to a small value inline, set `scrollTop` past the content, and assert the element's rect still sits inside the panel's rect — then clear the inline style. That exercises the sticky branch the fixture cannot reach, and it is what a long behaviour panel does the first time a user opens one.
+
+**`DATA` is not a global, and the tab bodies differ by kind.** The payload lives inside the page's IIFE, so a probe reads `window.__probe()` and, for node-level detail, `window.__model`; evaluating `DATA` in a `js()` expression throws a `ReferenceError` that reads like a broken render. For a refactor plan the step cards are written into `#body-beh` and the checks table into `#body-trace` (`#body-plan` stays empty), and the tab labelled *Steps* carries `data-tab="behaviours"` — clicking a tab by its label lands on the wrong body. Click by `data-tab`, then read the body that tab actually owns.
+
+**A rule that moved into the payload is pinned by a case table, not by one fixture.** When `effective_bucket()`/`step_bucket()` becomes the paint rule, build a table of every branch — failing result, `implemented` + `missing`, `implemented` with no run, `approved`, a plain status with a passing run, no status at all — and assert each one; then assert `counts.buckets` sums to the behaviour count with and without `--results`. A single rendered spec exercises three buckets at most, so it proves the palette and nothing about the branches that decide it.
 
 Palette changes are verified in **both themes**, always through computed values and never through the stylesheet text. Outside the desktop frame the injected vars do not exist, so simulate each: put a `:root{--foreground:…;--muted-foreground:…;--accent:…;--border:…;--card:…}` `<style>` before `</head>` — light values once, dark values once — and read `__probe().colours`. Build the fixture from `templates/demo.spec.yaml`, one behaviour per bucket, so every colour is on screen at once; a spec that exercises two buckets ships a palette half-tested. The fixture needs no runnable repo: stub `src/` and `tests/` files so the refs resolve, write a JUnit XML whose `classname`/`name` pairs are exactly the `tests:` entries, and mark with `spec_verify.py spec.yaml --no-run --junit reports/junit.xml` — it writes `results.json` without executing anything, and the render picks it up via `--results`. Keep the fixture out of the skill's repo: it is a throwaway probe, and deleting it costs nothing.
