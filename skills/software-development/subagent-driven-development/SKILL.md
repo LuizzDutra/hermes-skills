@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.7.1
+version: 1.7.2
 author: Hermes Agent
 license: MIT
 metadata:
@@ -180,9 +180,14 @@ integration is local too:
 - **When the tree must be red during a phase, ask for a classification table**: test, exception
   type, expected/unexpected. "34 failed, 32 passed" proves nothing on its own.
 - **Verify self-reports.** A child's "185 passed" may be its own file only. Re-run the suite; check
-  `git diff <tests> | grep -c '^-.*assert'` to catch weakened tests; run the boundary greps
-  yourself; scope a diff against the pre-round base over the forbidden paths — the "don't touch
-  X" instruction is verified, not assumed.
+  `git diff <tests> | grep -c '^-.*assert'` to catch weakened tests and compare the per-file `def test_`
+  count against the pre-round base — the assert-line grep misses a test deleted whole. Run the boundary
+  greps yourself; scope a diff against the pre-round base over the forbidden paths — the "don't touch X"
+  instruction is verified, not assumed.
+  After a sync→async refactor a green suite proves nothing about call sites: AST-walk the diff, collect
+  the new `AsyncFunctionDef` names, and flag `Call` statements to them that are neither awaited nor handed
+  to `ensure_future`/`create_task`/`run_coroutine_threadsafe` — a missed `await` compiles, runs and only
+  corrupts behavior (orphan coroutines, lost return values, out-of-order side effects) where no test looks.
   When your re-measurement contradicts a self-reported metric, write the measured value into the
   tracker (plan note, status column) — the child's version is a claim and the tracker is the record
   of fact; never keep the prettier of the two.
@@ -248,6 +253,10 @@ integration is local too:
 - Children inherit no conversation. Repeat repo path, branch, test command and constraints in every
   brief, even if you sent them minutes ago.
 - A child can "complete" by deleting the failing test. The assert-count check is the cheap detector.
+- A "no commit" brief is not a branch policy. Name the branch the work must land on and forbid creating
+  or switching branches; a child left to interpret "don't commit" still creates a feature branch, and the
+  user reviewing the current branch finds the working tree elsewhere. Check `git branch --show-current`
+  when the child returns and name the branch in the checkpoint.
 - Long phases time out mid-edit. Ask for small verified steps inside the brief (test → implement →
   run) so a timeout still leaves a compilable tree.
 - Green tests are not the deliverable. After the last round, exercise the end-to-end path yourself —
