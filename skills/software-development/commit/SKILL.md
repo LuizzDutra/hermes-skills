@@ -1,7 +1,7 @@
 ---
 name: commit
 description: "Use when committing: Conventional Commits, pt-BR body."
-version: 1.3.2
+version: 1.3.3
 author: LuizzDutra (ported from the OpenCode config skill of the same name)
 license: MIT
 platforms: [linux, macos, windows]
@@ -101,7 +101,12 @@ passar. O hook bloqueia por basename em qualquer ferramenta.
 
 ## Rules
 
-- One logical change per commit; offer to split unrelated changes.
+- One logical change per commit; offer to split unrelated changes. When one file accumulates
+  fixes for several findings that deserve separate commits, stage per hunk: take the file's
+  `git diff -U3`, cut a patch file keeping only the hunks of the current commit, and apply it
+  with `git apply --cached` — `git add` by path drags the other findings' hunks into the first
+  commit, and untangling them after the fact means rewriting history. Commit the shared-file
+  hunks that earlier commits depended on FIRST, or later splits hit conflicts.
 - Never amend, rebase, or force-push commits that are already pushed without
   explicit confirmation. Amending your own unpushed commit is the move when
   the user asks to redo it ("refaça o commit") — keep the message in a temp
