@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.8.0
+version: 1.8.1
 author: Hermes Agent
 license: MIT
 metadata:
@@ -213,6 +213,11 @@ Load the reference when a gated round starts; the mainline procedure above stays
   kills the shell BEFORE the restore line runs — the tree stays mutated. Mutate the
   assertion-relevant branch (a status check returning `True`, a call deleted), never the
   pagination/termination condition; put the restore in a separate call from the probe.
+- Grep the CURRENT file for the exact text before scripting a mutation: the formatter (ruff
+  format, prettier) reflows code after the finding was written, so a mutation script matching the
+  pre-format spelling fails its own assert and the "mutant" run executes against unchanged code —
+  which passes and proves nothing. After restoring, hash-compare the file against the saved copy
+  and require the mutant run to have FAILED before trusting the guard test.
 - Make the test tree a package (`tests/__init__.py`) when helpers live in conftest and other
   files import them as `from tests.conftest import X`. Without the package init, pytest imports
   the same conftest under two module names and identity/`isinstance` checks across files
@@ -226,3 +231,21 @@ Load the reference when a gated round starts; the mainline procedure above stays
 - Stopping a child returns its partial output at once, but the batch-complete notification still
   arrives later marked `interrupted` — treat that late message as bookkeeping of work already
   stopped and counted, never as a new result to re-verify or re-dispatch.
+- Parallel fixers with disjoint file sets can still collide through semantics: when one finding
+  removes or changes behavior that another finding's tests assert, sequence the coupled findings
+  into one brief and state the new behavior there — fixers briefed per finding in isolation
+  reproduce the old behavior's asserts, and the breakage lands on the parent's gate after the
+  children already returned green.
+- Two failed dispatches on the same fix (the child burning its whole budget just re-reading a
+  large module) mean delegation overhead exceeds the fix: apply the delicate edit yourself with
+  full context, then dispatch a read-only reviewer over the diff. A third identical dispatch
+  repeats the failure.
+- Accept a fixer's work only after grepping the diff for each finding's anchor (the renamed
+  symbol, the new guard, the changed assert). Summaries arrive truncated, and a child that spent
+  its budget on context reading reports success while the target file is untouched.
+- When a child's liveness is disputed (registry says running, the user says it stopped), tail its
+  live transcript and act on the last activity — the registry can hold a stalled or dead child as
+  `running` for minutes.
+- The user counts idle waiting as stopping. While background children run, do the parent-side
+  work that doesn't depend on them — re-verify findings in the code yourself, prepare briefs and
+  commit messages, draft the report — instead of ending the turn with only a status line.
