@@ -1,7 +1,7 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 2.2.0
+version: 2.3.1
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -102,6 +102,27 @@ sibling scenario of that behaviour is re-derived from the new semantics, and the
 message consumed by the first render that follows the triggering request) is pinned in a context
 note. Editing only the one scenario's `then` leaves the rule and its siblings describing the old
 behaviour, and the next lint will not catch the mismatch because each line still parses.
+
+**Evaluating a spec against an external authority (a plan or decision doc) is a verdict, not an
+edit.** Run `lint` and `status` first — the error count is the measure of staleness, and bulk
+`ref path does not exist` failures mean the spec predates a restructure: count the paths before
+judging content, and re-derive every path from files opened this session. Then classify each
+behaviour into three piles — rule and scenarios still valid / valid rule but wrong mechanism or
+refs / missing from the spec — deliver the gap analysis with a severity tier per gap and a
+proposed version bump, and stop: the user chooses the amendment, an evaluation deliverable does
+not touch the spec. Behaviours the authority adds that have no code yet get refs only to existing
+files and symbols (refs to planned files fail lint); describe the planned module in the rule and
+update the refs after it lands. When the spec is git-ignored, say so in the verdict — "update the
+spec" then means a local edit only, and the authority document is what stays versioned. A greenlit
+rewrite is still one version bump, in one pass: swap the stale refs in bulk, then re-lint before
+judging content — the remaining lint errors now separate "paths moved" from "behaviour changed",
+and symbols that moved with their files surface in the same pass. When the rewrite replaces a
+mechanism, ref the port or the bare path instead of the concrete symbol the rewrite will delete:
+a ref to the doomed symbol rots the moment the rewrite lands, and the new symbol does not exist to
+point at yet — switch to it when it lands. Keep the resulting diff somewhere durable and hand its
+path to the reviewer (scratch prunes), and once the rewrite ships, add an execution note to the
+verdict document naming the new version and the diff path — a verdict that still reads "spec not
+altered" misleads whoever reads it next.
 
 Two amendments need more than that bump:
 
@@ -219,6 +240,13 @@ A child flips only its own behaviours and never the spec's `version` or `status`
 so. When the spec's version moves, `plan.json` is stale, and `next` / `start` / `done` refuse until
 `specg plan` rebuilds it — a step id that no longer matches its behaviour is worse than no plan.
 
+Closing a delegated implementation is the parent's last pass over the spec: after the final code
+lands, re-run `lint` and sweep the refs and count-bearing notes before reporting done — the
+implementation renames composition internals, swaps manifest and adapter paths, and every ref that
+named the old shape fails lint in bulk. Re-derive measured counts (tests collected, scenarios) from
+the final run instead of carrying the planning-phase number. The child never touches the spec, so
+no one else does this sweep.
+
 ### History
 
 `specg archive --note "as built"` copies `spec.yaml` to `history/<YYYY-MM-DD>-v<N>/spec.yaml` with a
@@ -303,6 +331,7 @@ The HTML is self-contained (no CDN) and adapts to the frame.
 
 - [ ] `spec_lint.py` passes (warnings read, not ignored)
 - [ ] every ref path and symbol exists; every cited file was opened
+- [ ] after the last implementation edit, re-lint: refs and measured counts re-derived from the final tree (rename/move sweep)
 - [ ] every behaviour has ≥1 scenario, one `when` each, observable `then`s
 - [ ] graph rendered from this exact file and preview shown (run `window.__probe()` only if you changed the renderer)
 - [ ] approvals came from the user, in a later turn
