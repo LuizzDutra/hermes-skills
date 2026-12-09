@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.7.2
+version: 1.8.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -44,125 +44,49 @@ files, a mechanical migration, long test runs.
    phases' file sets, apply it yourself between rounds and declare it in the checkpoint
    instead of re-dispatching: no single child owns the file set, and a dispatch costs more
    than the edit.
+   Carry the comment rule into every brief: comments describe the code in front of the reader —
+   never the plan, phase, round or ticket that commissioned it. A child briefed from a plan echoes
+   its headings (`próxima rodada`, `fase 2`, `§3.5`) into code comments unless told otherwise;
+   scan the child's diff (`comment_scan.py --staged --style` plus a grep for
+   `plano|fase|rodada|etapa|§|P[0-9]`) and rewrite before the checkpoint commit.
 6. **Between rounds: verify, then commit.** Re-run the suite, read the diff, run the boundary
-   checks, commit the phase yourself with the message you chose. When the round changes observable
+   checks, commit the phase yourself with the message you chose. Commit the verified round BEFORE
+   dispatching the next one: a verified-but-uncommitted round has no recovery point (host crash,
+   power loss) and the next round's edits entangle with it, forcing a hunk-by-hunk split to
+   restore the checkpoint. In round-based execution the user expects this per-round checkpoint
+   without re-asking; when a commit does land while a child is mid-round, steer it with the new
+   HEAD and reiterate the no-commit line. When the round changes observable
    behavior, grep the prose for the OLD behavior's wording (README, runbook, .env.example, HTML
    docs) and fix it in the same round: a doc describing the pre-fix system ships silently, and the
    variable the user must now set is the exact claim most likely missing from the guide. When the plan file doubles as
    the user's tracking surface, update its status column with the commit SHAs in the same pass —
-   a stale "next" row makes the user re-ask what is already done.
+   a stale "next" row makes the user re-ask what is already done. When the round creates a new
+   top-level directory, add it to the lint paths (the Makefile and the CI copy) in the same commit:
+   a directory outside the lint gate accumulates violations nobody sees, and wiring it later turns
+   pre-existing errors up in a commit that did not create them.
 7. **Report one status line and end the turn.** Results arrive between turns; do not poll
    transcripts or artifacts to wait.
 
 A brief template lives in `templates/phase-brief.md` — copy it per phase and fill the placeholders.
 
-### Review rounds (user-gated)
+### Round modes (user-gated)
 
-When the user asks for a review pass and wants to confirm before anything is fixed, the round
-is look-then-fix, not loop:
+When the user gates a round — review before fix, branch-wide review, plan acceptance, per-step
+approval — the recipes for each cadence live in `references/round-modes.md`. Their shared shape:
+nothing is dispatched in the turn whose decision belongs to the user. One snippet each:
 
-- Dispatch the reviewer read-only: it must not touch the repository, and any probe it needs
-  (mutation testing, repro scripts) runs against a disposable copy, never the working tree.
-- Present the findings atomically and end the turn. Do not fix anything in the round the user
-  asked to gate — including the findings that are obviously safe. On confirmation, execute the
-  whole confirmed block in one pass and commit it once.
-- When the phase MOVED logic between modules (a refactor, not a feature), brief the reviewer to
-  diff OLD vs NEW implementations across an input matrix — enumerate the inputs and compare both
-  behaviors — instead of reading only the new code. A translation that changed houses is where
-  silent divergences hide; reading the new code in isolation reads as correct by construction.
-- Children inherit the parent model by default. A distinct reviewer model requires a pin in
-  the delegation config — check that the profile carries it before promising a model switch.
+- **Review rounds** — look-then-fix: read-only reviewer, findings presented atomically, the whole
+  confirmed block fixed in one pass and committed once.
+- **Branch-wide review** — parallel specialists by concern; measured baseline in every brief;
+  findings handed to fixers by symbol + grep anchor, never by line number.
+- **Plan-execute rounds** — plan written to a file and presented; dispatch only after accept;
+  a user scope cut parks findings, it does not delete them.
+- **Step-gated rounds** — one step per dispatch; checkpoint, commit and user go before the next.
+- **Closing the branch** — check the ahead/behind shape before promising a merge, close locally
+  with `--ff-only` when it fast-forwards, leave the push to the user, and end with the parked
+  leftovers named and reasoned.
 
-### Branch-wide review by parallel specialists
-
-"Review what this branch implemented" is a tree review, not a staged-diff one, and it
-parallelizes by concern, not by file:
-
-- Measure the baseline yourself first (full suite, lint, coverage, wall-time) and put the measured
-  numbers in every brief — reviewer findings and mutation scores are meaningless against an
-  unverified reference.
-- Skim the README and module docstrings before writing briefs: the brief carries the module map,
-  the enforced boundaries (contract/layer tests) and the intent of the recent commits, so reviewers
-  spend their budget on findings instead of re-deriving the architecture.
-- One reviewer per concern with non-overlapping scopes — structure / feature behavior / test
-  quality (mutation + prune) — and each brief ends with an explicit non-scope line naming the
-  sibling reviewer. Overlapping briefs come back with duplicate findings to dedupe by hand.
-- Bound the review to the commit range the user names (the branch's first commit may be the base
-  they hand you) and put that range in every brief — an unbounded reviewer drifts onto pre-branch
-  code and reports findings nobody asked to defend. Before publishing the consolidated report,
-  re-verify the top-severity findings yourself against the tree: reviewer line numbers go stale and
-  a phantom alta inflates the whole correction plan.
-- Hand downstream fix/prune rounds the findings by test/symbol name plus a grep anchor, not by the
-  reviewer's line numbers — the fix commits between rounds shift lines, and a worker told
-  `file.py:449` edits the wrong site or hunts a test that moved.
-- Hand every reviewer the same severity rubric in the user's language (pt-BR here: alta = bug on a
-  real path, broken boundary, security; média = fragility, unhandled edge case, test coupled to
-  implementation; baixa = style/doc/comment) — without a shared rubric the consolidated labels
-  - Fix the deliverable too: findings returned through an output_schema (severity, file, line,
-    evidence, impact, recommendation) so the parent validates and assembles instead of trusting prose.
-    The consolidated report itself goes to a DURABLE path (the repo's docs/ or the workspace), never
-    the scratch dir — scratch is pruned after 24 h, and a report parked there is gone when the user
-    asks for it days later; children's evidence and repro files may still live in scratch.
-- Require proof per finding: file:line plus an execution or an unambiguous code reading — "looks
-  wrong" without evidence does not enter the report. Behavior reviewers experiment on a scratch
-  copy; nobody edits the original.
-- Script the mutant driver instead of running a whole-suite mutator: one full-suite run per mutant
-  multiplies suite time by the mutant count. A table of (file, old, new, targeted test selector),
-  replace demanding exactly one occurrence, `pytest <selector> -x -q --no-cov` with a per-mutant
-  timeout, restore in try/finally, hash-verify every touched file at the end, cap total time and
-  report what actually ran.
-- Prune-tests inside a review round is audit-only: candidates with file:line, category and reason,
-  nothing deleted — fixes wait for the user's confirmation like every other finding.
-
-### Plan-execute rounds (user-gated)
-
-When the user asks for a plan "to validate" before execution, the accept is a hard gate:
-
-- Write the plan to a file, present a summary, and end the turn. Nothing is dispatched in the
-  turn the plan is delivered.
-- Brief the planner to measure its own baseline (collect-only counts, suite durations, gate
-  result) instead of accepting handed-down numbers — a plan built on secondhand numbers
-  inherits their errors and steers the executor wrong. Re-run the load-bearing ones yourself
-  before presenting the plan for approval.
-- On accept, fold the user's decisions into the plan file first, then dispatch — the brief and
-  the plan must agree, and the plan file is what a later session reads.
-- A scope cut the user makes (a component frozen out of use) PARKS the affected findings instead of
-  deleting them: mark them in the report and the plan with the condition that revives them ("fix
-  before any user-facing use"), and drop only the work items. Deleting the finding loses it;
-  keeping the work item burns effort on a frozen surface. When the cut names an ambiguous noun
-  (the repo's own frontend vs templates that instruct generated frontends), state your reading and
-  the alternative before cutting — a misread cut removes work the user wanted kept.
-- A defect found while reviewing your own plan (import cycle, dependency inverted in the commit
-  order) is fixed in the plan file and disclosed at presentation — never dispatched as-is.
-
-### Step-gated rounds (user-gated)
-
-When the user approves a plan and wants to review each step before it ships, the cadence is one step
-per dispatch:
-
-- Dispatch steps strictly sequentially, one per round: the next step's brief depends on what the
-  previous one actually landed, not on what the plan predicted it would land.
-- After each dispatch re-measure yourself — targeted tests, full suite, lint, the plan's verify
-  command — and present the checkpoint (exact counts, spec/behaviour status, files changed). Commit
-  and dispatch the next step only after the user's go; the per-step commit is the review unit.
-- Fence the brief on both file sets and plan steps: name the neighbouring steps that are out of
-  scope and why. A child told to implement step N may otherwise "helpfully" execute its cleanup —
-  e.g. removing a duplicated prompt block the plan keeps until a later step on purpose.
-
-### Closing the branch (local integration)
-
-After the last verified commit the branch is the deliverable, and for a local feature branch the
-integration is local too:
-
-- Check `git rev-list --left-right --count <base>...<branch>` before promising a merge shape:
-  `0  N` means `--ff-only` fast-forwards with no merge commit and no conflict risk; anything
-  behind means rebase-vs-merge is a user decision, not yours to default.
-- Give the exact closing commands (checkout base, `merge --ff-only`, run the full gate on the
-  merged tree, `branch -d` after it passes) and leave the push to the user — the user pushes their
-  own remotes; never push from the session.
-- End with the parked leftovers named and reasoned (frozen surface, design-level refactor,
-  negligible severity) instead of silently opening another round or implying the branch fixed
-  everything the review found.
+Load the reference when a gated round starts; the mainline procedure above stays whole.
 
 ## Rules
 
@@ -191,6 +115,12 @@ integration is local too:
   When your re-measurement contradicts a self-reported metric, write the measured value into the
   tracker (plan note, status column) — the child's version is a claim and the tracker is the record
   of fact; never keep the prettier of the two.
+  Absence of a completion report is not absence of work: a child killed mid-run (host crash, power
+  loss, batch entry marked `interrupted`) still leaves its edits in the tree — inspect
+  `git status`/`git diff` against the known round state and re-run the gates yourself; the tree,
+  not the report, is the record. A child killed mid-round can also be resumed with a `continue`
+  dispatch instead of restarted: hand it the re-verified tree state and what it had already
+  reported, so the resume does not re-derive finished work or re-flag findings it had closed.
   A green suite is not coverage: when a phase *moves* logic, break the moved code on purpose and
   confirm the suite fails before accepting the phase. New contract tests (secret non-leak, import
   boundary, status mapping) get the same proof: apply the exact flaw they claim to catch — zero the
@@ -260,7 +190,10 @@ integration is local too:
 - Long phases time out mid-edit. Ask for small verified steps inside the brief (test → implement →
   run) so a timeout still leaves a compilable tree.
 - Green tests are not the deliverable. After the last round, exercise the end-to-end path yourself —
-  a real run through the new wiring, not just the suite.
+  a real run through the new wiring, not just the suite. When the wiring needs an environment this
+  machine lacks (a CI runner, a cluster, credentials the stack now requires), name it as a pending
+  item in the report — a green suite over locally-unrunnable wiring is not "verified", and the user
+  decides what remains open.
 - Reverting a mutation with `git checkout` also discards the uncommitted work the round left in
   that file. `cp` the original to a scratch path before mutating and restore from the copy.
 - When the mutant run must not touch the live tree at all — executor verification or a post-prune
@@ -268,6 +201,14 @@ integration is local too:
   files pytest needs. `git archive HEAD` will not do: it omits the uncommitted phase work the
   mutants have to see, and a battery run against the committed state proves nothing about the
   phase. The copy is throwaway, so no restore loop is needed there.
+- When the user changes local configuration mid-task (a `.env` filled in, a stack restarted),
+  re-run the baseline gate before trusting earlier numbers — and if suite behavior reads those
+  env vars, pin the defaults in `tests/conftest.py` (force the file backend, empty the URL) so
+  the user's local config cannot flip the suite outside the diff.
+- A test fixture that drops or recreates a database schema must enforce a disposable-target
+  contract (reject any database name without a test suffix) before the first connection: an env
+  var pointed at a real database destroys data while the whole suite stays green, and the guard
+  costs three lines.
 - A mutation that removes a loop's termination guard hangs instead of failing, and the timeout
   kills the shell BEFORE the restore line runs — the tree stays mutated. Mutate the
   assertion-relevant branch (a status check returning `True`, a call deleted), never the
