@@ -98,6 +98,25 @@ per dispatch:
   scope and why. A child told to implement step N may otherwise "helpfully" execute its cleanup —
   e.g. removing a duplicated prompt block the plan keeps until a later step on purpose.
 
+## Mid-round spec revision (user changes an approved spec)
+
+When the user amends an already-approved spec while an implementation round is running, the
+amendment is a gated cadence with its own order — code stays paused at every stage:
+
+- Freeze the code round and delegate the spec edit to its own child (spec files only, version
+  bump, no code, no tests) and present the unified diff. Approval is a hard gate; only the
+  user's explicit accept reopens the round.
+- After approval, realign the PLAN document before resuming code — a doc-only child that folds
+  the new rule into the plan's objective, invariants, create-flow section, tests, risks and step
+  list. A child resumed against a plan that still promises the old behavior re-legitimizes it.
+- Resume the interrupted child with `continue`, restating the binding decision verbatim plus the
+  allowlist, and name the files/symbols that now assert the OLD behavior (validator comments
+  citing the config flag, tests named "keeps_the_old_behavior", compatibility cases). A resume
+  that only says "the spec changed" preserves them: order legacy-assertion tests and comments to
+  be rewritten, not kept for compatibility, and keep read-only legacy surface (historical rows,
+  GET) explicitly distinct from write compatibility — a brief that blurs the two converts a
+  read-compat decision into a create-compat one, the exact behavior the change rejected.
+
 ## Closing the branch (local integration)
 
 After the last verified commit the branch is the deliverable, and for a local feature branch the
