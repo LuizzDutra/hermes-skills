@@ -1,7 +1,7 @@
 ---
 name: commit
 description: "Use when committing: Conventional Commits, pt-BR body."
-version: 1.3.3
+version: 1.3.4
 author: LuizzDutra (ported from the OpenCode config skill of the same name)
 license: MIT
 platforms: [linux, macos, windows]
@@ -83,7 +83,10 @@ Nothing lands until the message and the file list are agreed.
   when the user asks for it ("em inglês", "in English"). `type`, `scope` and
   the `BREAKING CHANGE:` footer stay English either way.
 - **body**: optional; explain *why*, not *what* — the diff shows the what.
-  Wrap at 72 chars.
+  Wrap at 72 chars. State what the code now guarantees, never the process that
+  produced the change ("a revisão apontou três furos", "a primeira tentativa
+  falhou"): the log's reader never saw the review or the chat, and that history
+  belongs to `git log` and the ADR — not to the message.
 - **Structural commits carry the consequences in the body.** For a move, rename or
   split, the diff is a wall of R-lines; list the semantic shifts it hides (path
   indices that changed meaning, dirs newly in lint scope, build context that
@@ -122,3 +125,9 @@ passar. O hook bloqueia por basename em qualquer ferramenta.
   the code got here belongs to the message and the ADR, not to the code.
 - Do not commit generated artifacts, editor noise, or files the user did not
   mention. When in doubt about a hunk, ask.
+- Propagating a fix to sibling branches: land the commit on the ancestor branch
+  and confirm the topology with `git merge-base --is-ancestor <fix-branch>
+  <target>` before promising what each merge brings — when the target descends
+  from the fix branch, the merge adds only that commit (no cherry-pick or
+  rebase), but still inspect the merge's diff and confirm it is that one commit
+  before reporting it as done.
