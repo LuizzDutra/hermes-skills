@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.8.1
+version: 1.8.2
 author: Hermes Agent
 license: MIT
 metadata:
@@ -37,7 +37,10 @@ files, a mechanical migration, long test runs.
    pick the option and state why, so the deviation is a decision instead of a surprise. Give the
    report schema a `warnings` field and require out-of-scope edits to land there: a self-declared
    fix ("lint was red at HEAD; I wrapped a help string to close the gate") can be adjudicated in
-   seconds, an undeclared one hides in the diff until review. Adjudicate every warning before
+   seconds, an undeclared one hides in the diff until review. For a small correction the
+   parent's own diff review finds mid-round, a `continue` dispatch to the finished child beats a
+   new one: the child already holds the module context and the allowlist — hand it the two or
+   three precise findings, not a re-brief. Adjudicate every warning before
    the next dispatch: a gap in a file another phase owns becomes a binding task in the owning
    phase's brief — a fail-closed fix silently disables the sibling feature in production while
    every test stays green. When the gap is a two-line cross-cutting fix spanning several
@@ -48,9 +51,15 @@ files, a mechanical migration, long test runs.
    never the plan, phase, round or ticket that commissioned it. A child briefed from a plan echoes
    its headings (`próxima rodada`, `fase 2`, `§3.5`) into code comments unless told otherwise;
    scan the child's diff (`comment_scan.py --staged --style` plus a grep for
-   `plano|fase|rodada|etapa|§|P[0-9]`) and rewrite before the checkpoint commit.
+   `plano|fase|rodada|etapa|§|P[0-9]|BEH-[0-9]+|SC-[0-9]+`) and rewrite before the
+   checkpoint commit — test section titles quoting behaviour/scenario ids are the spec
+   leaking into comments even when the grep lacks the spec's id prefixes.
 6. **Between rounds: verify, then commit.** Re-run the suite, read the diff, run the boundary
-   checks, commit the phase yourself with the message you chose. Commit the verified round BEFORE
+   checks, then stage by explicit path (`git add <paths>` — never `git add -A`) and re-run
+   `git diff --check` before the checkpoint commit. Write the commit message to a scratch file
+   and commit with `git commit -F <file>`: in environments where the long-process guard blocks
+   heredocs and shell scripts (cron sessions, restricted runs), it is the only way the
+   checkpoint keeps a real body. Commit the verified round BEFORE
    dispatching the next one: a verified-but-uncommitted round has no recovery point (host crash,
    power loss) and the next round's edits entangle with it, forcing a hunk-by-hunk split to
    restore the checkpoint. In round-based execution the user expects this per-round checkpoint
@@ -103,6 +112,13 @@ Load the reference when a gated round starts; the mainline procedure above stays
   neighboring file or an index race is visibly out of contract instead of merely discouraged.
 - **When the tree must be red during a phase, ask for a classification table**: test, exception
   type, expected/unexpected. "34 failed, 32 passed" proves nothing on its own.
+- **When a new contract invalidates many existing tests, delegate a fixture-only migration, not a
+  production relaxation.** Count the failures and confirm they share one cause (all tripping the
+  same new validation, not scattered causes), then give one child a test-only allowlist —
+  conftest/fixture setup that satisfies the new contract (e.g. a fixture project row the tests can
+  reference). A production validation weakened to keep old tests green ships a rule that no longer
+  exists; test asserts rewritten back to the old contract are the same failure in the other
+  direction.
 - **Verify self-reports.** A child's "185 passed" may be its own file only. Re-run the suite; check
   `git diff <tests> | grep -c '^-.*assert'` to catch weakened tests and compare the per-file `def test_`
   count against the pre-round base — the assert-line grep misses a test deleted whole. Run the boundary
@@ -124,7 +140,10 @@ Load the reference when a gated round starts; the mainline procedure above stays
   A green suite is not coverage: when a phase *moves* logic, break the moved code on purpose and
   confirm the suite fails before accepting the phase. New contract tests (secret non-leak, import
   boundary, status mapping) get the same proof: apply the exact flaw they claim to catch — zero the
-  key, add the forbidden import — and confirm they fail before trusting them.
+  key, add the forbidden import — and confirm they fail before trusting them. For a secret-nonleak
+  test also check the INPUT it serializes: the raw value under test must be a concrete fake secret
+  in the fixture, never a pre-redacted form (`***`) — an input already redacted makes the
+  `assert absent` vacuous and the test stays green even if the redaction layer is deleted.
   A contract enforced at import time (validate the catalog on import) is guarded by a
   reload-raises test — re-import the module and expect the exception — not by a call-site test:
   without it, deleting the module-level validate call leaves the whole suite green, because no test
