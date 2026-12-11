@@ -97,6 +97,12 @@ per dispatch:
 - Fence the brief on both file sets and plan steps: name the neighbouring steps that are out of
   scope and why. A child told to implement step N may otherwise "helpfully" execute its cleanup —
   e.g. removing a duplicated prompt block the plan keeps until a later step on purpose.
+- A pause the user requests mid-flow ("we'll pause when this subagent finishes") is a hard stop:
+  present the checkpoint and do NOT dispatch the next round. When the user later releases the
+  gate ("keep going, I'll be away"), the remaining rounds run without per-round approval —
+  re-derive the tree state from `git log`/`git status` before resuming (the pause may span
+  checkpoint commits), and keep the per-round verify+commit cadence, which is bookkeeping, not an
+  approval ask.
 
 ## Mid-round spec revision (user changes an approved spec)
 

@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.8.2
+version: 1.8.4
 author: Hermes Agent
 license: MIT
 metadata:
@@ -34,7 +34,11 @@ files, a mechanical migration, long test runs.
 4. **Paste exact code for mechanical artifacts** — a fake, a signature, a dataclass. Composed from a
    prose description, children produce a variant you then have to debug.
 5. **Decide the ambiguities in the brief.** Children cannot ask questions. Where the plan is wrong,
-   pick the option and state why, so the deviation is a decision instead of a surprise. Give the
+   pick the option and state why, so the deviation is a decision instead of a surprise. One
+   exception: a policy with irreversible data effects (conflict resolution, merge-vs-fail migration
+   behavior) is the user's pick, presented as options BEFORE the dispatch — a recommendation
+   stated in the same turn is not a decision, and dispatching it in the brief forces a steer into
+   a child that already wrote the other rule. Give the
    report schema a `warnings` field and require out-of-scope edits to land there: a self-declared
    fix ("lint was red at HEAD; I wrapped a help string to close the gate") can be adjudicated in
    seconds, an undeclared one hides in the diff until review. For a small correction the
@@ -55,7 +59,9 @@ files, a mechanical migration, long test runs.
    checkpoint commit — test section titles quoting behaviour/scenario ids are the spec
    leaking into comments even when the grep lacks the spec's id prefixes.
 6. **Between rounds: verify, then commit.** Re-run the suite, read the diff, run the boundary
-   checks, then stage by explicit path (`git add <paths>` — never `git add -A`) and re-run
+   checks — launch the long gates (full suite, integration) as a background terminal with `notify`
+   while you draft the commit message; the gates, not the drafting, are the long pole — then stage
+   by explicit path (`git add <paths>` — never `git add -A`) and re-run
    `git diff --check` before the checkpoint commit. Write the commit message to a scratch file
    and commit with `git commit -F <file>`: in environments where the long-process guard blocks
    heredocs and shell scripts (cron sessions, restricted runs), it is the only way the
@@ -73,7 +79,12 @@ files, a mechanical migration, long test runs.
    top-level directory, add it to the lint paths (the Makefile and the CI copy) in the same commit:
    a directory outside the lint gate accumulates violations nobody sees, and wiring it later turns
    pre-existing errors up in a commit that did not create them.
-7. **Report one status line and end the turn.** Results arrive between turns; do not poll
+7. **Honor a pause boundary the user set mid-plan** ("pause after this subagent finishes"): the
+   boundary outranks momentum. When the running child returns, close its scope — review, gates, and
+   the checkpoint only if committing that round was already part of the approved cadence — and
+   stop; do not dispatch the next round or start drafting the next amendment while waiting, even
+   when the next step looks obvious.
+8. **Report one status line and end the turn.** Results arrive between turns; do not poll
    transcripts or artifacts to wait.
 
 A brief template lives in `templates/phase-brief.md` — copy it per phase and fill the placeholders.
