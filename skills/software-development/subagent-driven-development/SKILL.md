@@ -165,10 +165,7 @@ Load the reference when a gated round starts; the mainline procedure above stays
   mutant is a binding task for the phase's own brief (guard test and fix in the same commit, since
   phases that are only green together squash anyway), not a separate dispatch.
   Match the probe to the phase type. A phase that packages a document or constant into code gets a
-  byte-identity diff against the source artifact — a length check alone hides a truncated copy. A
-  phase that moves or renames a symbol gets a tree-wide grep for the OLD name, and that includes the
-  spec/plan docs, not just the source tree: comments, test doubles and spec `refs:` outlive the code
-  that moved. A module split or function move gets an `ast.unparse` identity comparison of every
+  byte-identity diff against the source artifact — a length check alone hides a truncated copy. A phase that moves, renames or removes a symbol gets a tree-wide grep for the OLD name, and that includes the spec/plan docs, not just the source tree: comments, test doubles and spec `refs:`/`tests:` links outlive the code that moved. A module split or function move gets an `ast.unparse` identity comparison of every
   moved function (rename-normalized), demanded in the brief and re-checked by the parent — reading
   the diff of a 400-line split is how an altered default ships as "pure movement".
 - **Resolve conflicting state claims against the source of truth, not plausibility.** When a child
@@ -203,6 +200,7 @@ Load the reference when a gated round starts; the mainline procedure above stays
   a child reports the plan itself as inconsistent, arbitrate plan-vs-code yourself: fix the plan file
   AND the implementation together and record it in the checkpoint. Accepting the child's silent
   workaround leaves the plan wrong for the next reader.
+- When a brief removes or tightens a contract field, state the intended outcome for the NEIGHBORING and legacy fields and grep the test tree for tests that pin their old semantics: a broad mechanism (a validator widened to forbid unknown fields) flips every field the brief never named, and the child changes their pinned behavior to keep its own gate green — the widening ships outside the ask. Inverse direction: when a contract change orphans a field (its only reader disappears), name the orphan at review time and remove it in the same round with a reject-unknown-fields boundary — a tolerated legacy field that duplicates another field's decision is a second write path that reintroduces the invariant bypass the change just closed.
 - In a move-refactor, sequence the commits home-before-consumer and walk each intermediate state:
   a plan that moves a consumer before its new home exists bakes an import cycle into the sequence,
   and it only surfaces when the child executes it, not when you read the prose.
@@ -261,6 +259,10 @@ Load the reference when a gated round starts; the mainline procedure above stays
 - Stopping a child returns its partial output at once, but the batch-complete notification still
   arrives later marked `interrupted` — treat that late message as bookkeeping of work already
   stopped and counted, never as a new result to re-verify or re-dispatch.
+- A steer is queued, not guaranteed: it is delivered after the child's current tool calls, and a
+  child that finishes before the delivery boundary reports it as `missed_steer`. After any steer
+  that changes a binding rule, check the completion entry for that flag — work finished under the
+  old rule must be re-briefed and re-verified, not assumed covered.
 - Parallel fixers with disjoint file sets can still collide through semantics: when one finding
   removes or changes behavior that another finding's tests assert, sequence the coupled findings
   into one brief and state the new behavior there — fixers briefed per finding in isolation
