@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.8.4
+version: 1.8.5
 author: Hermes Agent
 license: MIT
 metadata:
@@ -24,7 +24,10 @@ files, a mechanical migration, long test runs.
    suite — and every other gate the checkpoint will quote, lint included, not just the tests: a
    gate left red by the parent's own last commit forces the child into an out-of-scope fix to make
    its gates green. Record the counts and the last commit: without a baseline, no later "expected
-   failure" is provable.
+   failure" is provable. Resolve the suite's working command yourself — interpreter
+   version pin, requirements flags, exclusão de markers — e passe esse comando exato
+   no brief: um filho que herda o comando default queima o próprio budget
+   redescobrindo falha de build que o pai já resolviu.
 2. **Turn the plan into rounds.** A round is the set of phases whose file sets are disjoint.
    Everything else is sequential. Typical software shape: contract → (vendor implementation ∥ fake
    implementation) → composition root → test migration → boundary tests.
@@ -275,6 +278,13 @@ Load the reference when a gated round starts; the mainline procedure above stays
 - Accept a fixer's work only after grepping the diff for each finding's anchor (the renamed
   symbol, the new guard, the changed assert). Summaries arrive truncated, and a child that spent
   its budget on context reading reports success while the target file is untouched.
+- When a phase writes tests, pin the test architecture in the brief (in-process TestClient over
+  an app factory vs subprocess probes, which paths, which fixtures) — a child picks whatever
+  gets it green fastest, and the user reads test files line by line, so a mismatched shape
+  costs a re-run of a finished child. If the user rejects the shape mid-run, a `continue`
+  dispatch to that same child beats a new one: it already holds the module context and only
+  needs the preferred pattern named. See test-driven-development, "Testing Environment-Gated
+  App Wiring", for the preferred in-process shape.
 - When a child's liveness is disputed (registry says running, the user says it stopped), tail its
   live transcript and act on the last activity — the registry can hold a stalled or dead child as
   `running` for minutes.
