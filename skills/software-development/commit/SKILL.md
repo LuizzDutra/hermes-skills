@@ -1,7 +1,7 @@
 ---
 name: commit
 description: "Use when committing: Conventional Commits, pt-BR body."
-version: 1.3.4
+version: 1.3.5
 author: LuizzDutra (ported from the OpenCode config skill of the same name)
 license: MIT
 platforms: [linux, macos, windows]
@@ -130,4 +130,8 @@ passar. O hook bloqueia por basename em qualquer ferramenta.
   <target>` before promising what each merge brings — when the target descends
   from the fix branch, the merge adds only that commit (no cherry-pick or
   rebase), but still inspect the merge's diff and confirm it is that one commit
-  before reporting it as done.
+  before reporting it as done. For a multi-hop chain, follow `merge-conflicts`.
+- Push stays with the user: after landing a change (plain commit or a chain
+  of merges), do not `git push` — close by reporting each branch's state
+  (`git rev-list --left-right --count origin/<b>...<b>`) and let the user
+  push.
