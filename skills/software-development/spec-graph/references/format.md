@@ -266,6 +266,8 @@ refs:
 
 `link_style: explicit` (the default) keeps the spec's vocabulary out of the repo: tests are named the way the project already names them, and the mapping lives here, on the behaviour. When writing links by hand, harvest the exact ids by grepping the test tree for `def test_` — a name guessed from memory is a stale id waiting for `spec_link.py --check` to flag.
 
+A pytest test parametrized with `@pytest.mark.parametrize` has no bare node id: link each variant the suite actually collects, in the full `path::test_name[<param>]` form. The bare function name reads as *declared but not collected* while every variant sits unlinked — check the variants against the collect-only output, not against the file.
+
 ```yaml
 tests:
   - tests/test_order.py::test_add_item_to_draft_updates_total
