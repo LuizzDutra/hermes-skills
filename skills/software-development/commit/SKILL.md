@@ -1,7 +1,7 @@
 ---
 name: commit
 description: "Use when committing: Conventional Commits, pt-BR body."
-version: 1.3.5
+version: 1.4.0
 author: LuizzDutra (ported from the OpenCode config skill of the same name)
 license: MIT
 platforms: [linux, macos, windows]
@@ -120,6 +120,12 @@ passar. O hook bloqueia por basename em qualquer ferramenta.
   lint scope covers paths outside the edited files (scripts/, generated docs), and a violation
   there, e.g. a long `help=` string, leaves HEAD red for the next session. For anything larger,
   load `requesting-code-review` instead of improvising a verification pass.
+- When the verification gate runs after staging, snapshot the index with `git write-tree`
+  before the gate and compare the id again right before `git commit` — a stray `git add`
+  during the gate lands silently in the commit. Scope temporary git plumbing variables to
+  their command (`VAR=... cmd`), never `export`: the terminal's environment persists across
+  tool calls, and an exported `GIT_INDEX_FILE` poisons every later git invocation in the
+  session until unset.
 - New comments and docstrings follow `comment-hygiene`: no plan, step, check or
   commit reference — state the fact or delete the sentence. The history of how
   the code got here belongs to the message and the ADR, not to the code.
