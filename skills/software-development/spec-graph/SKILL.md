@@ -1,7 +1,7 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 2.3.3
+version: 2.3.4
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -222,6 +222,16 @@ Exit codes, because "it printed something" is not a result:
 | `spec_plan.py done` | evidence present: behaviour `implemented`, linked test passing | refused — the step is not done, whatever a child reported | usage, unknown step |
 | `spec_archive.py archive` | snapshot written | lint refused it (use `--force` to keep it anyway) | usage, missing spec |
 | `spec_archive.py diff` | the two versions match | they differ | no snapshot to compare against |
+
+**Reuse a JUnit the repo's gate already produced.** When the repo's own gate has to run
+anyway (`make check`, CI), point it at a report file and verify from that run instead of
+paying a second full suite: `PYTEST_ADDOPTS="--junitxml=$TMPDIR/spec-evidence.xml" make
+check`, then `python $SKILL/scripts/spec_verify.py .specs/<cap>/spec.yaml --no-run --junit
+$TMPDIR/spec-evidence.xml`. `--no-run` maps the external report onto behaviours without
+running anything, and the exit codes above still hold — a behaviour whose test did not
+run is `missing`, not green. `spec_link.py --check --collect '<collection command>'`
+takes the same kind of override for collection (e.g. `'uv run pytest --collect-only -q'`)
+when the repo's test command is not a plain pytest invocation.
 
 ### Implementing in steps
 
