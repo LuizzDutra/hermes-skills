@@ -55,6 +55,8 @@ behaviours:
       - tests/test_worker.py::test_start_moves_job_to_running
 ```
 
+A `given` names the arrangement the test will actually set up — the config key or env var flipped, the seed state created — not a paraphrase of the rule; the test author arranges what the `given` names, so an abstract description sends them hunting for the real knob.
+
 Enforced by `spec_lint.py`: id patterns `BEH-NNN` and `SC-NNN` with no duplicates; `rule` contains `SHALL`; `when` is a string (a list is rejected — one `When` per scenario); `then` is non-empty, and a `then` that says "calls X" gets a warning; `status: implemented` without `tests` gets a warning; `transition` must name a real `T-N` or `S-N`, and an uncovered transition or step gets a warning; `after` must name a behaviour in the same file and must not form a cycle.
 
 `after` is the only ordering information the spec carries: `specg plan` turns it into the step
