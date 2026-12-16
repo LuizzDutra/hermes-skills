@@ -67,7 +67,20 @@ legítimo, "step" como nome de variável em texto); ligue no gate de linhas
 adicionadas e mantenha allowlist.
 
 `--staged` vê só linhas adicionadas, então hit legado nunca faz falhar. É o ponto:
-scan de árvore inteira é inventário, não gate.
+scan de árvore inteira é inventário, não gate. **O trabalho da sessão costuma estar só
+na working tree** (nunca `git add -u` no índice real do usuário): construa um índice
+temporário e aponte o scan para ele, sem tocar o real —
+
+```bash
+idx=$(mktemp -d "$TMPDIR/hygiene-index.XXXXXX")
+export GIT_INDEX_FILE="$idx/index"
+git read-tree HEAD && git add -u -- <roots>
+python scripts/comment_scan.py --staged --style
+unset GIT_INDEX_FILE
+```
+
+Isso dá ao gate exatamente as linhas que a sessão adicionou desde `HEAD`, inclusive
+arquivos novos, sem encostar no índice de trabalho nem exigir staging.
 
 ## Pitfalls
 
