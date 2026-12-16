@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: "Execute plans or run review rounds via delegated subagents."
-version: 1.8.5
+version: 1.8.6
 author: Hermes Agent
 license: MIT
 metadata:
@@ -259,6 +259,11 @@ Load the reference when a gated round starts; the mainline procedure above stays
   reasoning default for a comparability measurement, name the level in the brief and confirm
   what the level maps to before dispatching — "same model" alone is not the same reasoning
   effort.
+- Route execution-class work (applying a review's fix list, mechanical migrations) to `worker`;
+  reserve `deep` for read-only review and plan depth — this is the user's standing route for fix
+  batches. When the user orders a stop-and-switch mid-flight, `stop` the running children and
+  re-dispatch the remaining scope as workers starting from the verified tree state
+  (`git status`/diff + what each stopped child had reported), not by re-deriving finished work.
 - Stopping a child returns its partial output at once, but the batch-complete notification still
   arrives later marked `interrupted` — treat that late message as bookkeeping of work already
   stopped and counted, never as a new result to re-verify or re-dispatch.
