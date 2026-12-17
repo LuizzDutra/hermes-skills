@@ -1,7 +1,7 @@
 ---
 name: spec-graph
 description: "Behaviour specs as YAML + reviewable graph, before code."
-version: 2.3.4
+version: 2.3.5
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -85,11 +85,14 @@ behaviour). When the user answers open questions or corrects a spec that is alre
 apply each answer point-by-point (they often arrive as terse numbered replies — map every number to
 the question it answers instead of re-asking), bump the spec `version`, keep `status: approved`
 (never demote a spec because of its own amendment), re-lint, re-render, preview again, then
-summarise field by field what changed. Batch related edits into one version bump, not one per turn. When the amendment embeds a policy
-with irreversible data effects (conflict resolution, merge-vs-fail migration behavior), the
-user's pick is a prerequisite, not a parallel clarification: present the options first and
-dispatch only after the answer — the spec child writes the rule it was given, so a policy handed
-down as a steer mid-run means the version already drafted described the wrong rule.
+summarise field by field what changed. Batch related edits into one version bump, not one per turn.
+Anchor each `patch` hunk on its behaviour id line: sibling behaviours share identical `tests:`
+entries, so a bare list line matches several places and one non-unique hunk aborts the whole
+multi-hunk patch — a big spec edit then round-trips more than it edits. When the amendment embeds a
+policy with irreversible data effects (conflict resolution, merge-vs-fail migration behavior), the
+user's pick is a prerequisite, not a parallel clarification: present the options first and dispatch
+only after the answer — the spec child writes the rule it was given, so a policy handed down as a
+steer mid-run means the version already drafted described the wrong rule.
 
 Corrections to a draft that is still `proposed` run the same etiquette with a lighter gate: when the
 request does not name the field it wants changed, ask what should be different (one clarify round,
